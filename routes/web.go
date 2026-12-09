@@ -10,15 +10,15 @@ import (
 	"go.laravel.com/web"
 
 	"app/handlers/dashboard"
+	"app/handlers/home"
 	"app/handlers/passwordresetlinks"
 	"app/handlers/passwordresets"
 	"app/handlers/registrations"
 	"app/handlers/sessions"
-	"app/handlers/welcome"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
-	route.Get("/", welcome.Show)
+	route.Get("/", home.Show).Name("home")
 
 	route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(route *routing.Router) {
 		route.Get("/login", sessions.Create).Name("login")

@@ -72,4 +72,3 @@ func Destroy(r *web.Request) *web.Response {
 
 	return web.RedirectRoute("login")
 }
-

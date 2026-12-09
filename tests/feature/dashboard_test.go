@@ -22,4 +22,3 @@ func TestAuthenticatedUsersCanViewDashboard(t *testing.T) {
 		AssertOK().
 		AssertInertia("Dashboard")
 }
-

@@ -29,7 +29,7 @@ Vizu follows **Laravel for Go's native project layout** (`AGENTS.md`) combined w
 - **Backend Layout**:
   - `bootstrap/app.go` — application options, middleware, drivers, migrations, and service wiring
   - `routes/` (`web.go`, `api.go`, `channels.go`) — HTTP route definitions
-  - `handlers/` — resource-oriented handler packages (`sessions`, `registrations`, `passwordresetlinks`, `passwordresets`, `dashboard`, `welcome`) using standard CRUD verbs (`Index`, `Create`, `Store`, `Show`, `Edit`, `Update`, `Destroy`)
+  - `handlers/` — resource-oriented handler packages (`sessions`, `registrations`, `passwordresetlinks`, `passwordresets`, `dashboard`, `home`) using standard CRUD verbs (`Index`, `Create`, `Store`, `Show`, `Edit`, `Update`, `Destroy`)
   - `models/` — database models, `auth.Authenticatable`, and authorization policies
   - `services/` & `database/` — shared application services, migrations, seeders, and factories
   - `tests/feature/` — HTTP feature tests using `tests.New(t)` and subsystem fakes

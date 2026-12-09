@@ -78,4 +78,3 @@ func Store(r *web.Request) *web.Response {
 
 	return web.RedirectRoute("login")
 }
-

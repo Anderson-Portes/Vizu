@@ -43,4 +43,3 @@ func Store(r *web.Request) *web.Response {
 
 	return web.Back()
 }
-
