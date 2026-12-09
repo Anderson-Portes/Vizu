@@ -1,3 +1,10 @@
+import { Link } from '@inertiajs/react';
+
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { AUTH_ROUTES } from '@/lib/auth';
+
 interface Props {
     error: {
         status: number;
@@ -7,15 +14,21 @@ interface Props {
 
 export default function Error({ error }: Props) {
     return (
-        <>
-            <div className="flex min-h-screen items-center justify-center bg-white px-6 text-[#1b1b18]">
-                <main className="flex items-center gap-4 text-[#706f6c]">
-                    <span className="border-r border-[#1b1b18]/10 pr-4 text-lg font-medium text-[#1b1b18]">
+        <div className="flex min-h-screen items-center justify-center bg-muted/30 px-6 text-foreground">
+            <Card className="w-full max-w-md text-center">
+                <CardHeader className="items-center">
+                    <Badge variant="secondary" className="mb-2 text-sm font-semibold">
                         {error.status}
-                    </span>
-                    <p className="text-sm">{error.message}</p>
-                </main>
-            </div>
-        </>
+                    </Badge>
+                    <CardTitle>Something went wrong</CardTitle>
+                    <CardDescription>{error.message}</CardDescription>
+                </CardHeader>
+                <CardFooter className="justify-center">
+                    <Button variant="outline" asChild>
+                        <Link href={AUTH_ROUTES.HOME}>Back to home</Link>
+                    </Button>
+                </CardFooter>
+            </Card>
+        </div>
     );
 }
