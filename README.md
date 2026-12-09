@@ -19,23 +19,25 @@ This project serves both as a practical, self-hosted BI tool and as a real-world
 ## Tech Stack
 
 - **Backend**: Go (`net/http`), **Laravel Go** (routing, middleware, typed struct validation, generics ORM, queues, caching)
-- **Frontend**: Inertia.js with React & TypeScript (Vite + Base API client & feature service layers)
+- **Frontend**: Inertia.js v3 with React & TypeScript (Tailwind CSS + Vite Plus)
 - **Infrastructure**: Docker & Docker Compose with environment-driven configuration
 
 ## Architecture & Coding Standards
 
-Vizu follows a strict **feature-based modular architecture** (defined in `.agents/rules/coding-standards.md`):
+Vizu follows **Laravel for Go's native project layout** (`AGENTS.md`) combined with the code quality, typing, and Docker rules in `.agents/rules/coding-standards.md`:
 
-- **Feature Modules**: Domain features are organized into self-contained modules (e.g., `auth`, `connections`, `queries`, `dashboards`, `widgets`).
-- **Module Layer Separation**: Each backend module is split into clear layers:
-  - `Routes` — endpoint definitions
-  - `Validations` — input/request validation
-  - `Controller` — request/response handling
-  - `Model` — data structures, schemas, and entities
-  - `Service` — business logic
-- **Co-located Tests**: Unit and integration tests live alongside each backend and frontend module.
-- **Shared Utilities**: Reusable domain helpers are grouped into dedicated classes/structs inside `utils/`.
-- **Environment & Docker Conventions**: All secrets and service ports are loaded from `.env`, with `docker-compose.yml` mapping matching host and container ports using `$VARIABLE` syntax (e.g., `$API_PORT:$API_PORT`).
+- **Backend Layout**:
+  - `bootstrap/app.go` — application options, middleware, drivers, migrations, and service wiring
+  - `routes/` (`web.go`, `api.go`, `channels.go`) — HTTP route definitions
+  - `handlers/` — resource-oriented handler packages (`sessions`, `registrations`, `passwordresetlinks`, `passwordresets`, `dashboard`, `welcome`) using standard CRUD verbs (`Index`, `Create`, `Store`, `Show`, `Edit`, `Update`, `Destroy`)
+  - `models/` — database models, `auth.Authenticatable`, and authorization policies
+  - `services/` & `database/` — shared application services, migrations, seeders, and factories
+  - `tests/feature/` — HTTP feature tests using `tests.New(t)` and subsystem fakes
+- **Frontend Layout (`resources/js/`)**:
+  - `pages/` — Inertia React page components (`Auth/Login.tsx`, `Auth/Register.tsx`, `Dashboard.tsx`, etc.)
+  - `layouts/` & `components/` — shared layouts and reusable UI components
+  - `lib/` & `types/` — frontend helpers, constants, and strict TypeScript types (with co-located unit tests)
+- **Environment & Docker Conventions**: All secrets and service ports are loaded from `.env`, with `docker-compose.yml` mapping matching host and container ports using `$VARIABLE` syntax (e.g., `$DB_PORT:$DB_PORT`, `$SERVER_PORT:$SERVER_PORT`).
 
 ## AI Agents & Skills Workflow
 

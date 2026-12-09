@@ -5,19 +5,9 @@ trigger: always_on
 # Coding & Architecture Standards
 
 ## 1. Architecture & Layering
-- **Feature-based modular architecture** (similar to NestJS): organize the application by feature modules rather than a rigid global folder tree.
-- Separate each backend module into clear layers:
-  - **Routes** (endpoint definitions)
-  - **Validations** (input/field validation)
-  - **Controller** (request/response handling)
-  - **Model** (data structures / schemas / entities)
-  - **Service** (business logic)
-- **Shared utilities**:
-  - Any function reused across multiple files must live in a `utils/` folder.
-  - When a specific domain accumulates many utility functions (e.g., string manipulation, date formatting), group them into a dedicated **class** instead of loose functions.
-- **Frontend API communication**:
-  - Create reusable **service layers** for backend communication so multiple components can share them.
-  - Use a **base API client class** (with base URL, headers, interceptors/error handling) that feature services inherit from or instantiate.
+- **Standard Laravel for Go layout** (`AGENTS.md`): organize backend code in `routes/`, `handlers/<resource>/`, `models/`, `services/`, `jobs/`, `events/`, `listeners/`, `commands/`, and `database/`.
+- Keep handlers lean and resource-oriented using standard CRUD actions (`Index`, `Create`, `Store`, `Show`, `Edit`, `Update`, `Destroy`), creating focused sub-resource handler packages instead of custom verb methods.
+- **Frontend organization (`resources/js/`)**: organize Inertia React code into `pages/`, `layouts/`, `components/`, `lib/`, and `types/` (using Inertia `<Form>` / `useForm` for form submissions and a reusable API client under `lib/` when making standalone API calls).
 
 ## 2. Naming Conventions
 - **Classes**: `PascalCase`
@@ -32,8 +22,8 @@ trigger: always_on
 - **Linters**: Always configure and follow the standard linter/formatter for each language.
 
 ## 4. Testing
-- **Co-located module tests**: Whenever a module is implemented, create its tests inside that module's directory (both frontend and backend).
-- **Incremental test updates**: Whenever a new function is added to a module, add its tests to that module's existing test file.
+- **Backend feature & component tests**: write HTTP feature tests and subsystem tests under `tests/feature/` using `tests.New(t)` (and co-located unit tests in `resources/js/lib/` or `resources/js/components/` for frontend helpers/components).
+- **Incremental test updates**: whenever new behavior or helper functions are added, add corresponding tests to the relevant test file.
 
 ## 5. Environment, Credentials & Docker
 - **Credentials**: Never hardcode secrets or credentials; always load them from environment variables (`.env`).
