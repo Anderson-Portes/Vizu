@@ -13,13 +13,13 @@ This project serves both as a practical, self-hosted BI tool and as a real-world
 - **Multi-Database Connectors**: Dynamic connection pooling and management across multiple data sources (PostgreSQL, MySQL, SQLite, ClickHouse, SQL Server, and more) built on Go's standard `database/sql` ecosystem.
 - **Dynamic Query Engine**: Runtime schema introspection, ad-hoc SQL execution with read-only guardrails, and per-widget timeout cancellation via `context.Context`.
 - **Concurrent Dashboard Execution**: Parallel widget query execution powered by native Go goroutines so multi-chart dashboards load concurrently without blocking.
-- **Interactive Visualizations**: Customizable charts, data tables, KPI cards, and filterable dashboards delivered through an Inertia.js SPA frontend.
+- **Interactive Visualizations**: Customizable charts, data tables, KPI cards, and filterable dashboards delivered through an Inertia.js + React SPA frontend.
 - **Caching & Background Queues**: Query result caching and scheduled report/snapshot jobs backed by Laravel Go's built-in cache and queue layers.
 
 ## Tech Stack
 
 - **Backend**: Go (`net/http`), **Laravel Go** (routing, middleware, typed struct validation, generics ORM, queues, caching)
-- **Frontend**: Inertia.js SPA (TypeScript + Base API client & feature service layers)
+- **Frontend**: Inertia.js with React & TypeScript (Vite + Base API client & feature service layers)
 - **Infrastructure**: Docker & Docker Compose with environment-driven configuration
 
 ## Architecture & Coding Standards
