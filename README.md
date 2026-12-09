@@ -45,14 +45,32 @@ This repository includes a pre-configured `.agents/` setup for AI-assisted archi
 - **Agents**: `architect`, `code-reviewer`, `refactorer`, `security-auditor`, `test-engineer`
 - **Skills**: `project-setup`, `create-module`, `docker-compose-template`, `setup-api-client`, `pre-commit-check`, `conventional-commit`
 
-## Getting Started (Planned Setup)
+## Getting Started
 
-> **Note:** Project scaffolding is currently in progress. Once initialized, setup will follow:
+### Option 1: Full Stack via Docker Compose
 
 ```bash
 # 1. Configure environment variables
 cp .env.example .env
 
-# 2. Start services via Docker Compose
+# 2. Generate an application key (if APP_KEY is empty in .env)
+laravel key:generate
+
+# 3. Start PostgreSQL and the Vizu application
 docker compose up -d --build
+```
+
+Once healthy, the application is available at `http://localhost:8000`.
+
+### Option 2: Hot-Reload Development (Host App + Docker PostgreSQL)
+
+```bash
+# 1. Start only the PostgreSQL container
+docker compose up -d postgres
+
+# 2. Run database migrations
+laravel migrate
+
+# 3. Start the Go server, queue worker, and Vite dev server with hot reload
+laravel dev
 ```

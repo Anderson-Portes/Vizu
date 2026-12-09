@@ -1,0 +1,48 @@
+services:
+    postgres:
+        image: postgres:17-alpine
+        container_name: vizu-postgres
+        restart: unless-stopped
+        env_file:
+            - .env
+        environment:
+            POSTGRES_DB: $DB_NAME
+            POSTGRES_USER: $DB_USER
+            POSTGRES_PASSWORD: $DB_PASSWORD
+            PGPORT: $DB_PORT
+        ports:
+            - $DB_PORT:$DB_PORT
+        volumes:
+            - postgres_data:/var/lib/postgresql/data
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -U $DB_USER -d $DB_NAME -p $DB_PORT']
+            interval: 5s
+            timeout: 5s
+            retries: 10
+
+    app:
+        build:
+            context: .
+            dockerfile: Dockerfile
+        container_name: vizu-app
+        restart: unless-stopped
+        depends_on:
+            postgres:
+                condition: service_healthy
+        env_file:
+            - .env
+        environment:
+            SERVER_HOST: 0.0.0.0
+            SERVER_PORT: $SERVER_PORT
+            DATABASE_URL: postgres://$DB_USER:$DB_PASSWORD@postgres:$DB_PORT/$DB_NAME
+        ports:
+            - $SERVER_PORT:$SERVER_PORT
+        healthcheck:
+            test: ['CMD-SHELL', 'curl -fsS http://127.0.0.1:$SERVER_PORT/up || exit 1']
+            interval: 10s
+            timeout: 5s
+            retries: 5
+            start_period: 10s
+
+volumes:
+    postgres_data:
