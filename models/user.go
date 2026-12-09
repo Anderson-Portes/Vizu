@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/mail"
 )
 
 type User struct {
@@ -33,6 +34,10 @@ func (u User) AuthRememberToken() string {
 	}
 
 	return *u.RememberToken
+}
+
+func (u User) MailAddress() mail.Address {
+	return mail.Address{Name: u.Name, Email: u.Email}
 }
 
 func CurrentUser(ctx context.Context) *User {
