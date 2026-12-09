@@ -25,6 +25,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Separator } from '@/components/ui/separator';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { AUTH_ROUTES, getUserInitials } from '@/lib/auth';
 import type { AuthSharedProps } from '@/types/auth';
 
@@ -75,6 +76,7 @@ export default function Home({ isAuthenticated, supportedDrivers }: HomeProps) {
                         </div>
 
                         <nav className="flex items-center gap-3">
+                            <ThemeToggle />
                             {isSignedIn && currentUser ? (
                                 <>
                                     <Button size="sm" asChild>
@@ -289,4 +291,3 @@ function FeatureCard({ icon, title, description, badgeIcon }: FeatureCardProps) 
         </Card>
     );
 }
-

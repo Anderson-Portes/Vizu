@@ -16,6 +16,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Separator } from '@/components/ui/separator';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { AUTH_ROUTES, getFlashStatus, getUserInitials } from '@/lib/auth';
 import type { AuthSharedProps } from '@/types/auth';
 
@@ -59,36 +60,39 @@ export default function Dashboard({ stats }: DashboardProps) {
                             <Badge variant="secondary">Workspace</Badge>
                         </div>
 
-                        {currentUser && (
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button variant="ghost" className="h-9 gap-2 px-2">
-                                        <Avatar size="sm">
-                                            <AvatarFallback>{initials}</AvatarFallback>
-                                        </Avatar>
-                                        <span className="hidden text-sm font-medium sm:inline-block">
-                                            {currentUser.name}
-                                        </span>
-                                        <ChevronDown className="size-4 text-muted-foreground" />
-                                    </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="w-56">
-                                    <DropdownMenuLabel className="font-normal">
-                                        <div className="flex flex-col space-y-1">
-                                            <p className="text-sm leading-none font-medium">{currentUser.name}</p>
-                                            <p className="text-xs leading-none text-muted-foreground">
-                                                {currentUser.email}
-                                            </p>
-                                        </div>
-                                    </DropdownMenuLabel>
-                                    <DropdownMenuSeparator />
-                                    <DropdownMenuItem variant="destructive" onClick={handleSignOut}>
-                                        <LogOut />
-                                        <span>Sign out</span>
-                                    </DropdownMenuItem>
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                        )}
+                        <div className="flex items-center gap-2">
+                            <ThemeToggle />
+                            {currentUser && (
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button variant="ghost" className="h-9 gap-2 px-2">
+                                            <Avatar size="sm">
+                                                <AvatarFallback>{initials}</AvatarFallback>
+                                            </Avatar>
+                                            <span className="hidden text-sm font-medium sm:inline-block">
+                                                {currentUser.name}
+                                            </span>
+                                            <ChevronDown className="size-4 text-muted-foreground" />
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end" className="w-56">
+                                        <DropdownMenuLabel className="font-normal">
+                                            <div className="flex flex-col space-y-1">
+                                                <p className="text-sm leading-none font-medium">{currentUser.name}</p>
+                                                <p className="text-xs leading-none text-muted-foreground">
+                                                    {currentUser.email}
+                                                </p>
+                                            </div>
+                                        </DropdownMenuLabel>
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuItem variant="destructive" onClick={handleSignOut}>
+                                            <LogOut />
+                                            <span>Sign out</span>
+                                        </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            )}
+                        </div>
                     </div>
                 </header>
 

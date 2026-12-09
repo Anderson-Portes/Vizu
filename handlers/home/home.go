@@ -28,4 +28,3 @@ func Show(r *web.Request) *web.Response {
 		},
 	})
 }
-

@@ -28,4 +28,3 @@ func TestHomePageReflectsAuthenticatedUserState(t *testing.T) {
 		AssertProp("isAuthenticated", true).
 		AssertProp("auth.user.email", user.Email)
 }
-

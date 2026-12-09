@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { AUTH_ROUTES, getFlashStatus } from '@/lib/auth';
 
 interface AuthLayoutProps {
@@ -22,7 +23,10 @@ export function AuthLayout({ title, heading, subheading, children, footer }: Aut
         <>
             <Head title={`${title} — Vizu`} />
 
-            <div className="flex min-h-screen flex-col items-center justify-center bg-muted/30 px-4 py-10 text-foreground">
+            <div className="relative flex min-h-screen flex-col items-center justify-center bg-muted/30 px-4 py-10 text-foreground">
+                <div className="fixed top-4 right-4">
+                    <ThemeToggle />
+                </div>
                 <div className="w-full max-w-md space-y-6">
                     <div className="flex flex-col items-center text-center">
                         <Link
