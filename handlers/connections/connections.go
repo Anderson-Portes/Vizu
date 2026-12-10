@@ -1,6 +1,10 @@
 package connections
 
 import (
+	"context"
+	"fmt"
+	"time"
+
 	"go.laravel.com/auth"
 	"go.laravel.com/crypt"
 	"go.laravel.com/inertia"
@@ -20,6 +24,7 @@ const (
 	MAX_DATABASE_NAME_LENGTH = 255
 	MAX_USERNAME_LENGTH      = 255
 	MAX_SSL_MODE_LENGTH      = 50
+	MAX_DATA_FILE_KB         = 20480
 )
 
 type IndexPage struct {
@@ -53,18 +58,20 @@ type ShowQuery struct {
 }
 
 type StoreConnection struct {
-	Name         string  `json:"name"`
-	Driver       string  `json:"driver"`
-	Host         *string `json:"host"`
-	Port         *int    `json:"port"`
-	DatabaseName string  `json:"database_name"`
-	Username     *string `json:"username"`
-	Password     *string `json:"password"`
-	SSLMode      *string `json:"ssl_mode"`
+	Name         string      `json:"name"`
+	Driver       string      `json:"driver"`
+	Host         *string     `json:"host"`
+	Port         *int        `json:"port"`
+	DatabaseName string      `json:"database_name"`
+	Username     *string     `json:"username"`
+	Password     *string     `json:"password"`
+	SSLMode      *string     `json:"ssl_mode"`
+	DataFile     *web.Upload `json:"data_file"`
 }
 
 func (f *StoreConnection) Rules() validation.Rules {
 	isNetwork := models.IsNetworkDriver(f.Driver)
+	isFile := models.IsFileDriver(f.Driver)
 
 	return validation.For(f,
 		rule.Field(&f.Name, rule.Required, rule.Max(MAX_NAME_LENGTH)),
@@ -73,12 +80,31 @@ func (f *StoreConnection) Rules() validation.Rules {
 			models.DRIVER_MYSQL,
 			models.DRIVER_MARIADB,
 			models.DRIVER_SQLITE,
+			models.DRIVER_CSV,
+			models.DRIVER_EXCEL,
+			models.DRIVER_JSON,
 		)),
 		rule.Field(&f.Host, rule.When(isNetwork, rule.Required), rule.Max(MAX_HOST_LENGTH)),
 		rule.Field(&f.Port, rule.When(isNetwork, rule.Required), rule.When(f.Port != nil, rule.Between(1, 65535))),
-		rule.Field(&f.DatabaseName, rule.Required, rule.Max(MAX_DATABASE_NAME_LENGTH)),
+		rule.Field(&f.DatabaseName, rule.When(!isFile, rule.Required), rule.Max(MAX_DATABASE_NAME_LENGTH)),
 		rule.Field(&f.Username, rule.When(isNetwork, rule.Required), rule.Max(MAX_USERNAME_LENGTH)),
 		rule.Field(&f.SSLMode, rule.Max(MAX_SSL_MODE_LENGTH)),
+		rule.Field(
+			&f.DataFile,
+			rule.When(isFile, rule.Required),
+			rule.File,
+			rule.Max(MAX_DATA_FILE_KB),
+			rule.Func(func(_ context.Context, field validation.Field) error {
+				if !isFile || f.DataFile == nil {
+					return nil
+				}
+				if !datasources.MatchesFileExtension(f.Driver, f.DataFile.Name) {
+					return field.Fail(fmt.Sprintf("The uploaded file extension does not match driver %q.", f.Driver))
+				}
+
+				return nil
+			}),
+		),
 	)
 }
 
@@ -96,6 +122,7 @@ type UpdateConnection struct {
 
 func (f *UpdateConnection) Rules() validation.Rules {
 	isNetwork := models.IsNetworkDriver(f.Driver)
+	isFile := models.IsFileDriver(f.Driver)
 
 	return validation.For(f,
 		rule.Field(&f.Name, rule.Required, rule.Max(MAX_NAME_LENGTH)),
@@ -104,10 +131,13 @@ func (f *UpdateConnection) Rules() validation.Rules {
 			models.DRIVER_MYSQL,
 			models.DRIVER_MARIADB,
 			models.DRIVER_SQLITE,
+			models.DRIVER_CSV,
+			models.DRIVER_EXCEL,
+			models.DRIVER_JSON,
 		)),
 		rule.Field(&f.Host, rule.When(isNetwork, rule.Required), rule.Max(MAX_HOST_LENGTH)),
 		rule.Field(&f.Port, rule.When(isNetwork, rule.Required), rule.When(f.Port != nil, rule.Between(1, 65535))),
-		rule.Field(&f.DatabaseName, rule.Required, rule.Max(MAX_DATABASE_NAME_LENGTH)),
+		rule.Field(&f.DatabaseName, rule.When(!isFile, rule.Required), rule.Max(MAX_DATABASE_NAME_LENGTH)),
 		rule.Field(&f.Username, rule.When(isNetwork, rule.Required), rule.Max(MAX_USERNAME_LENGTH)),
 		rule.Field(&f.SSLMode, rule.Max(MAX_SSL_MODE_LENGTH)),
 	)
@@ -139,6 +169,7 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	user := models.CurrentUser(r)
+	dataSources := services.From(r).DataSources
 	conn := models.Connection{
 		UserID:       user.ID,
 		Name:         form.Name,
@@ -146,7 +177,34 @@ func Store(r *web.Request) *web.Response {
 		DatabaseName: form.DatabaseName,
 	}
 
-	if models.IsNetworkDriver(form.Driver) {
+	var managedFilePath string
+	if models.IsFileDriver(form.Driver) && form.DataFile != nil {
+		file, openErr := form.DataFile.Open()
+		if openErr != nil {
+			return web.Fail(&web.InputError{
+				Fields: validation.Errors{{Field: "data_file", Messages: []string{"Unable to read uploaded file."}}},
+			})
+		}
+		defer func() {
+			_ = file.Close()
+		}()
+
+		relPath, _, importErr := dataSources.ImportFile(form.Driver, form.DataFile.Name, file)
+		if importErr != nil {
+			return web.Fail(&web.InputError{
+				Fields: validation.Errors{{Field: "data_file", Messages: []string{importErr.Error()}}},
+			})
+		}
+
+		managedFilePath = relPath
+		sourceName := form.DataFile.Name
+		now := time.Now().UTC()
+		okStatus := models.TEST_STATUS_OK
+		conn.DatabaseName = relPath
+		conn.SourceFilename = &sourceName
+		conn.LastTestedAt = &now
+		conn.LastTestStatus = &okStatus
+	} else if models.IsNetworkDriver(form.Driver) {
 		conn.Host = form.Host
 		conn.Port = form.Port
 		conn.Username = form.Username
@@ -157,6 +215,10 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	if err := model.Create(r, &conn); err != nil {
+		if managedFilePath != "" {
+			dataSources.RemoveManagedFile(managedFilePath)
+		}
+
 		return web.Fail(err)
 	}
 
@@ -216,26 +278,31 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	conn.Name = form.Name
-	conn.Driver = form.Driver
-	conn.DatabaseName = form.DatabaseName
-
-	if models.IsNetworkDriver(form.Driver) {
-		conn.Host = form.Host
-		conn.Port = form.Port
-		conn.Username = form.Username
-		conn.SSLMode = form.SSLMode
-		if form.ClearPassword {
-			conn.Password = nil
-		} else if form.Password != nil && *form.Password != "" {
-			conn.Password = new(crypt.NewEncrypted(*form.Password))
-		}
+	if models.IsFileDriver(conn.Driver) {
+		conn.Name = form.Name
 	} else {
-		conn.Host = nil
-		conn.Port = nil
-		conn.Username = nil
-		conn.Password = nil
-		conn.SSLMode = nil
+		conn.Name = form.Name
+		conn.Driver = form.Driver
+		conn.DatabaseName = form.DatabaseName
+		conn.SourceFilename = nil
+
+		if models.IsNetworkDriver(form.Driver) {
+			conn.Host = form.Host
+			conn.Port = form.Port
+			conn.Username = form.Username
+			conn.SSLMode = form.SSLMode
+			if form.ClearPassword {
+				conn.Password = nil
+			} else if form.Password != nil && *form.Password != "" {
+				conn.Password = new(crypt.NewEncrypted(*form.Password))
+			}
+		} else {
+			conn.Host = nil
+			conn.Port = nil
+			conn.Username = nil
+			conn.Password = nil
+			conn.SSLMode = nil
+		}
 	}
 
 	if err := model.Save(r, &conn); err != nil {
@@ -257,10 +324,20 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	services.From(r).DataSources.Evict(conn.ID)
+	dataSources := services.From(r).DataSources
+	dataSources.Evict(conn.ID)
+
+	managedPath := ""
+	if models.IsFileDriver(conn.Driver) {
+		managedPath = conn.DatabaseName
+	}
 
 	if err := model.Delete(r, &conn); err != nil {
 		return web.Fail(err)
+	}
+
+	if managedPath != "" {
+		dataSources.RemoveManagedFile(managedPath)
 	}
 
 	inertia.Flash(r, "status", "Connection deleted.")

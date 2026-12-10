@@ -13,6 +13,9 @@ const (
 	DRIVER_MYSQL     = "mysql"
 	DRIVER_MARIADB   = "mariadb"
 	DRIVER_SQLITE    = "sqlite"
+	DRIVER_CSV       = "csv"
+	DRIVER_EXCEL     = "excel"
+	DRIVER_JSON      = "json"
 	TEST_STATUS_OK   = "ok"
 	TEST_STATUS_FAIL = "error"
 )
@@ -23,6 +26,12 @@ var DRIVER_DEFAULT_PORTS = map[string]int{
 	DRIVER_MARIADB:  3306,
 }
 
+var FILE_DRIVERS = map[string]bool{
+	DRIVER_CSV:   true,
+	DRIVER_EXCEL: true,
+	DRIVER_JSON:  true,
+}
+
 type Connection struct {
 	ID             int64                    `json:"id"`
 	UserID         int64                    `json:"user_id"`
@@ -31,6 +40,7 @@ type Connection struct {
 	Host           *string                  `json:"host"`
 	Port           *int                     `json:"port"`
 	DatabaseName   string                   `json:"database_name"`
+	SourceFilename *string                  `json:"source_filename"`
 	Username       *string                  `json:"username"`
 	Password       *crypt.Encrypted[string] `json:"-" db:"password"`
 	SSLMode        *string                  `json:"ssl_mode"`
@@ -47,6 +57,10 @@ func IsNetworkDriver(driver string) bool {
 	_, ok := DRIVER_DEFAULT_PORTS[driver]
 
 	return ok
+}
+
+func IsFileDriver(driver string) bool {
+	return FILE_DRIVERS[driver]
 }
 
 func DefaultPort(driver string) int {

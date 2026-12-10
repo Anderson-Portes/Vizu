@@ -214,7 +214,7 @@ func ShouldFallbackFromReadOnlyTx(driver string, err error) bool {
 		return false
 	}
 
-	if driver == models.DRIVER_SQLITE {
+	if driver == models.DRIVER_SQLITE || models.IsFileDriver(driver) {
 		return true
 	}
 

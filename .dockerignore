@@ -14,5 +14,6 @@ storage/framework/air
 storage/framework/air-queue
 storage/framework/sessions/*
 !storage/framework/sessions/.gitignore
+storage/datasources/*
 *.log
 

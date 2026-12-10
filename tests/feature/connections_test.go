@@ -9,6 +9,7 @@ import (
 
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
+	"go.laravel.com/webtest"
 
 	"app/database/factories"
 	"app/models"
@@ -238,4 +239,86 @@ func TestUsersCannotAccessAnotherUsersConnection(t *testing.T) {
 		"database_name": "analytics",
 		"username":      "postgres",
 	}).AssertNotFound()
+}
+
+func TestUsersCanUploadQueryRefreshAndDeleteFileDataSources(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+
+	client.ActingAs(&user).
+		Upload("/connections", url.Values{
+			"name":   {"Uploaded Sales CSV"},
+			"driver": {models.DRIVER_CSV},
+		}, webtest.File{
+			Field:   "data_file",
+			Name:    "orders.csv",
+			Content: []byte("status,amount\npaid,100\npaid,250\nopen,40\n"),
+		}).
+		AssertRedirectContains("/connections/")
+
+	csvConn, err := db.SelectOne[models.Connection](client.Context(), "select * from connections where user_id = ? and name = ?", user.ID, "Uploaded Sales CSV")
+	if err != nil {
+		t.Fatalf("expected created CSV connection: %v", err)
+	}
+	t.Cleanup(func() {
+		client.ActingAs(&user).Delete(fmt.Sprintf("/connections/%d", csvConn.ID))
+	})
+
+	if csvConn.SourceFilename == nil || *csvConn.SourceFilename != "orders.csv" {
+		t.Fatalf("expected source_filename orders.csv, got %v", csvConn.SourceFilename)
+	}
+
+	client.ActingAs(&user).
+		Get(fmt.Sprintf("/connections/%d?table=orders", csvConn.ID)).
+		AssertOK().
+		AssertInertia("Connections/Show").
+		AssertProp("schema.selectedTable.name", "orders")
+
+	client.ActingAs(&user).
+		PostJSON("/queries/run", map[string]any{
+			"connection_id": csvConn.ID,
+			"sql_text":      "SELECT status, SUM(amount) AS total FROM orders GROUP BY status ORDER BY total DESC",
+		}).
+		AssertOK().
+		AssertJSONPath("ok", true).
+		AssertJSONPath("rowCount", 2)
+
+	client.ActingAs(&user).
+		Upload(fmt.Sprintf("/connections/%d/file", csvConn.ID), nil, webtest.File{
+			Field:   "data_file",
+			Name:    "orders_v2.csv",
+			Content: []byte("status,amount\npaid,500\n"),
+		}).
+		AssertRedirect(fmt.Sprintf("/connections/%d", csvConn.ID))
+
+	client.AssertDatabaseHas("connections", db.Values{
+		"id":              csvConn.ID,
+		"source_filename": "orders_v2.csv",
+	})
+
+	client.ActingAs(&user).
+		PostJSON("/queries/run", map[string]any{
+			"connection_id": csvConn.ID,
+			"sql_text":      "SELECT COUNT(*) AS cnt FROM orders_v2",
+		}).
+		AssertOK().
+		AssertJSONPath("ok", true).
+		AssertJSONPath("rows.0.0", 1)
+
+	client.ActingAs(&user).
+		Delete(fmt.Sprintf("/connections/%d", csvConn.ID)).
+		AssertRedirect("/connections")
+
+	client.AssertDatabaseMissing("connections", db.Values{"id": csvConn.ID})
+
+	client.ActingAs(&user).
+		Upload("/connections", url.Values{
+			"name":   {"Uploaded JSON"},
+			"driver": {models.DRIVER_JSON},
+		}, webtest.File{
+			Field:   "data_file",
+			Name:    "events.csv",
+			Content: []byte("a,b\n1,2\n"),
+		}).
+		AssertInvalid("data_file")
 }

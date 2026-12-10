@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"app/handlers/connectionfiles"
 	"app/handlers/connectionprobes"
 	"app/handlers/connections"
 	"app/handlers/connectionschemas"
@@ -61,6 +62,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Get("/connections/{connection}/schema", connectionschemas.Show).Name("connections.schema")
 		route.Get("/connections/{connection}/edit", connections.Edit).Name("connections.edit")
 		route.Put("/connections/{connection}", connections.Update).Name("connections.update")
+		route.Post("/connections/{connection}/file", connectionfiles.Store).Name("connections.file")
 		route.Delete("/connections/{connection}", connections.Destroy).Name("connections.destroy")
 		route.Post("/connections/{connection}/test", connectiontests.Store).
 			Name("connections.test").

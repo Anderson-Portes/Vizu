@@ -143,7 +143,7 @@ func (m *Manager) BuildURL(params ConnectionParams) (string, error) {
 		return "", errors.New("database name is required")
 	}
 
-	if driver == models.DRIVER_SQLITE {
+	if driver == models.DRIVER_SQLITE || models.IsFileDriver(driver) {
 		return buildSQLiteURL(dbName)
 	}
 
