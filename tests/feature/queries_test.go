@@ -209,4 +209,3 @@ func TestUsersCannotAccessAnotherUsersQueriesOrRunAgainstTheirConnections(t *tes
 		"sql_text":      "SELECT 1",
 	}).AssertNotFound()
 }
-

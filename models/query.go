@@ -53,4 +53,3 @@ func authorizeQueryOwner(user *User, query *Query) error {
 
 	return nil
 }
-

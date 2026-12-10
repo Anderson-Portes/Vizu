@@ -22,4 +22,3 @@ func createQueriesTable(ctx context.Context) error {
 		table.Index("user_id", "updated_at")
 	})
 }
-

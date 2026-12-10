@@ -31,4 +31,3 @@ func Show(r *web.Request) *web.Response {
 
 	return web.JSON(overview)
 }
-

@@ -14,6 +14,9 @@ import (
 	"app/handlers/connectionschemas"
 	"app/handlers/connectiontests"
 	"app/handlers/dashboard"
+	"app/handlers/dashboardcards"
+	"app/handlers/dashboardexecutions"
+	"app/handlers/dashboards"
 	"app/handlers/home"
 	"app/handlers/passwordresetlinks"
 	"app/handlers/passwordresets"
@@ -72,6 +75,21 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Get("/queries/{query}/edit", queries.Edit).Name("queries.edit")
 		route.Put("/queries/{query}", queries.Update).Name("queries.update")
 		route.Delete("/queries/{query}", queries.Destroy).Name("queries.destroy")
+
+		route.Get("/dashboards", dashboards.Index).Name("dashboards.index")
+		route.Get("/dashboards/create", dashboards.Create).Name("dashboards.create")
+		route.Post("/dashboards", dashboards.Store).Name("dashboards.store")
+		route.Get("/dashboards/{dashboard}", dashboards.Show).Name("dashboards.show")
+		route.Get("/dashboards/{dashboard}/edit", dashboards.Edit).Name("dashboards.edit")
+		route.Put("/dashboards/{dashboard}", dashboards.Update).Name("dashboards.update")
+		route.Delete("/dashboards/{dashboard}", dashboards.Destroy).Name("dashboards.destroy")
+
+		route.Post("/dashboards/{dashboard}/cards", dashboardcards.Store).Name("dashboards.cards.store")
+		route.Put("/dashboards/{dashboard}/cards/{card}", dashboardcards.Update).Name("dashboards.cards.update")
+		route.Delete("/dashboards/{dashboard}/cards/{card}", dashboardcards.Destroy).Name("dashboards.cards.destroy")
+		route.Post("/dashboards/{dashboard}/execute", dashboardexecutions.Store).
+			Name("dashboards.execute").
+			Middleware(middleware.ThrottlePerMinute(30).WithBucket("dashboard-execute"))
 	})
 
 	route.Fallback(func(*web.Request) *web.Response {
