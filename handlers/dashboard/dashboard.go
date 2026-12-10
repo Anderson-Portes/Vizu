@@ -32,9 +32,17 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	queriesCount, err := model.Query[models.Query]().
+		WhereEq("user_id", user.ID).
+		Count(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	return inertia.RenderPage(OverviewPage{
 		Stats: Stats{
 			ConnectionsCount: connectionsCount,
+			QueriesCount:     queriesCount,
 		},
 	})
 }

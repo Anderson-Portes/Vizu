@@ -102,4 +102,3 @@ func derefInt(v *int, fallback int) int {
 
 	return *v
 }
-

@@ -11,11 +11,14 @@ import (
 
 	"app/handlers/connectionprobes"
 	"app/handlers/connections"
+	"app/handlers/connectionschemas"
 	"app/handlers/connectiontests"
 	"app/handlers/dashboard"
 	"app/handlers/home"
 	"app/handlers/passwordresetlinks"
 	"app/handlers/passwordresets"
+	"app/handlers/queries"
+	"app/handlers/queryruns"
 	"app/handlers/registrations"
 	"app/handlers/sessions"
 )
@@ -51,12 +54,24 @@ func Web(route *routing.Router, cfg *config.Config) {
 			Name("connections.probe").
 			Middleware(middleware.ThrottlePerMinute(20).WithBucket("connection-probe"))
 		route.Get("/connections/{connection}", connections.Show).Name("connections.show")
+		route.Get("/connections/{connection}/schema", connectionschemas.Show).Name("connections.schema")
 		route.Get("/connections/{connection}/edit", connections.Edit).Name("connections.edit")
 		route.Put("/connections/{connection}", connections.Update).Name("connections.update")
 		route.Delete("/connections/{connection}", connections.Destroy).Name("connections.destroy")
 		route.Post("/connections/{connection}/test", connectiontests.Store).
 			Name("connections.test").
 			Middleware(middleware.ThrottlePerMinute(20).WithBucket("connection-test"))
+
+		route.Get("/queries", queries.Index).Name("queries.index")
+		route.Get("/queries/create", queries.Create).Name("queries.create")
+		route.Post("/queries", queries.Store).Name("queries.store")
+		route.Post("/queries/run", queryruns.Store).
+			Name("queries.run").
+			Middleware(middleware.ThrottlePerMinute(30).WithBucket("query-run"))
+		route.Get("/queries/{query}", queries.Show).Name("queries.show")
+		route.Get("/queries/{query}/edit", queries.Edit).Name("queries.edit")
+		route.Put("/queries/{query}", queries.Update).Name("queries.update")
+		route.Delete("/queries/{query}", queries.Destroy).Name("queries.destroy")
 	})
 
 	route.Fallback(func(*web.Request) *web.Response {

@@ -18,12 +18,16 @@ func TestAuthenticatedUsersCanViewDashboard(t *testing.T) {
 	user := client.Create(factories.User)
 	otherUser := client.Create(factories.User)
 
-	client.CreateMany(2, factories.Connection.For("user", user))
-	client.Create(factories.Connection.For("user", otherUser))
+	connections := client.CreateMany(2, factories.Connection.For("user", user))
+	otherConn := client.Create(factories.Connection.For("user", otherUser))
+
+	client.Create(factories.SavedQuery.For("user", user).For("connection", connections[0]))
+	client.Create(factories.SavedQuery.For("user", otherUser).For("connection", otherConn))
 
 	client.ActingAs(&user).
 		Get("/dashboard").
 		AssertOK().
 		AssertInertia("Dashboard").
-		AssertProp("stats.connectionsCount", 2)
+		AssertProp("stats.connectionsCount", 2).
+		AssertProp("stats.queriesCount", 1)
 }
