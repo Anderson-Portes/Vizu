@@ -52,3 +52,4 @@ func authorizeCollectionOwner(user *User, collection *Collection) error {
 
 	return nil
 }
+

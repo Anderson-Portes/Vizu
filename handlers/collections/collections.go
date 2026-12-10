@@ -167,3 +167,4 @@ func normalizeOptionalHexColor(value *string) *string {
 
 	return &trimmed
 }
+

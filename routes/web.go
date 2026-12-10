@@ -21,9 +21,14 @@ import (
 	"app/handlers/dashboardfavorites"
 	"app/handlers/dashboardfilters"
 	"app/handlers/dashboards"
+	"app/handlers/dashboardscheduleruns"
+	"app/handlers/dashboardschedules"
+	"app/handlers/dashboardsettings"
+	"app/handlers/dashboardshares"
 	"app/handlers/home"
 	"app/handlers/passwordresetlinks"
 	"app/handlers/passwordresets"
+	"app/handlers/publicdashboards"
 	"app/handlers/queries"
 	"app/handlers/queryfavorites"
 	"app/handlers/queryhistory"
@@ -34,6 +39,10 @@ import (
 
 func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/", home.Show).Name("home")
+	route.Get("/share/{token}", publicdashboards.Show).Name("dashboards.public.show")
+	route.Post("/share/{token}/execute", publicdashboards.Execute).
+		Name("dashboards.public.execute").
+		Middleware(middleware.ThrottlePerMinute(30).WithBucket("public-dashboard-execute"))
 
 	route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(route *routing.Router) {
 		route.Get("/login", sessions.Create).Name("login")
@@ -107,6 +116,12 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Post("/dashboards/{dashboard}/execute", dashboardexecutions.Store).
 			Name("dashboards.execute").
 			Middleware(middleware.ThrottlePerMinute(30).WithBucket("dashboard-execute"))
+		route.Post("/dashboards/{dashboard}/share", dashboardshares.Store).Name("dashboards.share.store")
+		route.Delete("/dashboards/{dashboard}/share", dashboardshares.Destroy).Name("dashboards.share.destroy")
+		route.Put("/dashboards/{dashboard}/settings", dashboardsettings.Update).Name("dashboards.settings.update")
+		route.Post("/dashboards/{dashboard}/schedules", dashboardschedules.Store).Name("dashboards.schedules.store")
+		route.Delete("/dashboards/{dashboard}/schedules/{schedule}", dashboardschedules.Destroy).Name("dashboards.schedules.destroy")
+		route.Post("/dashboards/{dashboard}/schedules/{schedule}/run", dashboardscheduleruns.Store).Name("dashboards.schedules.run")
 	})
 
 	route.Fallback(func(*web.Request) *web.Response {

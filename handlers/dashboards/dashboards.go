@@ -163,6 +163,9 @@ func Show(r *web.Request) *web.Response {
 		WithQuery("cards", func(q *model.Builder[models.DashboardCard]) *model.Builder[models.DashboardCard] {
 			return q.With("query.connection").OrderBy("position").OrderBy("id")
 		}).
+		WithQuery("schedules", func(q *model.Builder[models.DashboardSchedule]) *model.Builder[models.DashboardSchedule] {
+			return q.OrderByDesc("id")
+		}).
 		FromRoute(r, "dashboard")
 	if err != nil {
 		return web.Fail(err)

@@ -42,20 +42,24 @@ type DashboardFilter struct {
 }
 
 type Dashboard struct {
-	ID           int64                       `json:"id"`
-	UserID       int64                       `json:"user_id"`
-	CollectionID *int64                      `json:"collection_id"`
-	Name         string                      `json:"name"`
-	Description  *string                     `json:"description"`
-	Filters      *db.JSON[[]DashboardFilter] `json:"filters"`
-	IsFavorite   bool                        `json:"is_favorite" db:",default"`
-	CreatedAt    time.Time                   `json:"created_at"`
-	UpdatedAt    time.Time                   `json:"updated_at"`
+	ID                 int64                       `json:"id"`
+	UserID             int64                       `json:"user_id"`
+	CollectionID       *int64                      `json:"collection_id"`
+	Name               string                      `json:"name"`
+	Description        *string                     `json:"description"`
+	Filters            *db.JSON[[]DashboardFilter] `json:"filters"`
+	IsFavorite         bool                        `json:"is_favorite" db:",default"`
+	ShareToken         *string                     `json:"share_token"`
+	CacheTTLSeconds    int                         `json:"cache_ttl_seconds" db:",default"`
+	AutoRefreshSeconds int                         `json:"auto_refresh_seconds" db:",default"`
+	CreatedAt          time.Time                   `json:"created_at"`
+	UpdatedAt          time.Time                   `json:"updated_at"`
 
-	User       *User           `json:"user,omitzero" model:"belongs_to"`
-	Collection *Collection     `json:"collection,omitzero" model:"belongs_to"`
-	Cards      []DashboardCard `json:"cards,omitzero" model:"has_many"`
-	CardsCount *int            `json:"cards_count,omitzero" model:"count"`
+	User       *User               `json:"user,omitzero" model:"belongs_to"`
+	Collection *Collection         `json:"collection,omitzero" model:"belongs_to"`
+	Cards      []DashboardCard     `json:"cards,omitzero" model:"has_many"`
+	Schedules  []DashboardSchedule `json:"schedules,omitzero" model:"has_many"`
+	CardsCount *int                `json:"cards_count,omitzero" model:"count"`
 }
 
 func (d Dashboard) FilterDefs() []DashboardFilter {

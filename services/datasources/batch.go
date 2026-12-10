@@ -22,6 +22,7 @@ type BatchQueryRequest struct {
 type BatchExecutionResponse struct {
 	Results         map[string]QueryResult `json:"results"`
 	TotalDurationMs int64                  `json:"totalDurationMs"`
+	Cached          bool                   `json:"cached"`
 }
 
 func (m *Manager) ExecuteBatchReadOnly(ctx context.Context, requests []BatchQueryRequest) BatchExecutionResponse {

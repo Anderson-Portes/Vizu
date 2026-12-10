@@ -47,3 +47,4 @@ func RecordQueryExecution(ctx context.Context, exec QueryExecution) {
 	}
 	_ = model.Create(ctx, &exec)
 }
+

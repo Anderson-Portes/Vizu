@@ -1,0 +1,29 @@
+{{template "mail::layout" .}}
+
+{{define "content"}}
+<h1>Scheduled Dashboard Report: {{.DashboardName}}</h1>
+<p>
+    Here is your scheduled <strong>{{.ScheduleName}}</strong> export generated at
+    <code>{{.GeneratedAt}}</code>.
+</p>
+
+{{if .Widgets}}
+<ul>
+    {{range .Widgets}}
+    <li>
+        <strong>{{.Title}}</strong> —
+        {{if .Error}}
+            Error: {{.Error}}
+        {{else}}
+            {{.RowCount}} rows
+        {{end}}
+    </li>
+    {{end}}
+</ul>
+{{else}}
+<p>No widgets are currently configured on this dashboard.</p>
+{{end}}
+
+<p>The full tabular results are attached as a CSV file.</p>
+{{end}}
+
