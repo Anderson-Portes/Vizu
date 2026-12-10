@@ -136,4 +136,3 @@ func TestImportJSONArrayAndNDJSON(t *testing.T) {
 	}
 	manager.RemoveManagedFile(relPathND)
 }
-

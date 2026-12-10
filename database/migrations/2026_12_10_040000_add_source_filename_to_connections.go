@@ -11,4 +11,3 @@ func addSourceFilenameToConnections(ctx context.Context) error {
 		table.String("source_filename").Nullable()
 	})
 }
-

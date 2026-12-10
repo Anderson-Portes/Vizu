@@ -23,6 +23,7 @@ const (
 	MAX_COLUMN_NAME_LENGTH = 120
 	MAX_AFFIX_LENGTH       = 24
 	MAX_CHART_COLORS       = 12
+	MAX_SERIES_COLUMNS     = 8
 )
 
 var hexColorPattern = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
@@ -34,6 +35,8 @@ type StoreCard struct {
 	ColSpan           int                `json:"col_span"`
 	LabelColumn       string             `json:"label_column"`
 	ValueColumn       string             `json:"value_column"`
+	ValueColumns      []string           `json:"value_columns"`
+	Stacked           bool               `json:"stacked"`
 	ValuePrefix       string             `json:"value_prefix"`
 	ValueSuffix       string             `json:"value_suffix"`
 	Colors            []string           `json:"colors"`
@@ -50,6 +53,7 @@ func (f *StoreCard) Rules() validation.Rules {
 			&f.ColSpan,
 			&f.LabelColumn,
 			&f.ValueColumn,
+			&f.ValueColumns,
 			&f.ValuePrefix,
 			&f.ValueSuffix,
 			&f.Colors,
@@ -65,6 +69,8 @@ type UpdateCard struct {
 	Position          *int               `json:"position"`
 	LabelColumn       string             `json:"label_column"`
 	ValueColumn       string             `json:"value_column"`
+	ValueColumns      []string           `json:"value_columns"`
+	Stacked           bool               `json:"stacked"`
 	ValuePrefix       string             `json:"value_prefix"`
 	ValueSuffix       string             `json:"value_suffix"`
 	Colors            []string           `json:"colors"`
@@ -79,6 +85,7 @@ func (f *UpdateCard) Rules() validation.Rules {
 		&f.ColSpan,
 		&f.LabelColumn,
 		&f.ValueColumn,
+		&f.ValueColumns,
 		&f.ValuePrefix,
 		&f.ValueSuffix,
 		&f.Colors,
@@ -95,6 +102,7 @@ func cardValidationRules(
 	colSpan *int,
 	labelCol *string,
 	valueCol *string,
+	valueCols *[]string,
 	prefix *string,
 	suffix *string,
 	colors *[]string,
@@ -113,6 +121,7 @@ func cardValidationRules(
 		rule.Field(colSpan, rule.Required, rule.In(4, 6, 8, 12)),
 		rule.Field(labelCol, rule.Max(MAX_COLUMN_NAME_LENGTH)),
 		rule.Field(valueCol, rule.Max(MAX_COLUMN_NAME_LENGTH)),
+		rule.Field(valueCols, rule.Max(MAX_SERIES_COLUMNS), rule.Each(rule.Required, rule.Max(MAX_COLUMN_NAME_LENGTH))),
 		rule.Field(prefix, rule.Max(MAX_AFFIX_LENGTH)),
 		rule.Field(suffix, rule.Max(MAX_AFFIX_LENGTH)),
 		rule.Field(
@@ -166,11 +175,13 @@ func Store(r *web.Request) *web.Response {
 		Title:             strings.TrimSpace(form.Title),
 		VisualizationType: form.VisualizationType,
 		VisualizationConfig: db.NewJSON(models.CardVisualizationConfig{
-			LabelColumn: strings.TrimSpace(form.LabelColumn),
-			ValueColumn: strings.TrimSpace(form.ValueColumn),
-			ValuePrefix: strings.TrimSpace(form.ValuePrefix),
-			ValueSuffix: strings.TrimSpace(form.ValueSuffix),
-			Colors:      normalizeChartColors(form.Colors),
+			LabelColumn:  strings.TrimSpace(form.LabelColumn),
+			ValueColumn:  strings.TrimSpace(form.ValueColumn),
+			ValueColumns: normalizeSeriesColumns(form.ValueColumns),
+			Stacked:      form.Stacked,
+			ValuePrefix:  strings.TrimSpace(form.ValuePrefix),
+			ValueSuffix:  strings.TrimSpace(form.ValueSuffix),
+			Colors:       normalizeChartColors(form.Colors),
 		}),
 		FilterMappings: new(db.NewJSON(mappings)),
 		Position:       nextPosition,
@@ -217,11 +228,13 @@ func Update(r *web.Request) *web.Response {
 	card.VisualizationType = form.VisualizationType
 	card.ColSpan = form.ColSpan
 	card.VisualizationConfig = db.NewJSON(models.CardVisualizationConfig{
-		LabelColumn: strings.TrimSpace(form.LabelColumn),
-		ValueColumn: strings.TrimSpace(form.ValueColumn),
-		ValuePrefix: strings.TrimSpace(form.ValuePrefix),
-		ValueSuffix: strings.TrimSpace(form.ValueSuffix),
-		Colors:      normalizeChartColors(form.Colors),
+		LabelColumn:  strings.TrimSpace(form.LabelColumn),
+		ValueColumn:  strings.TrimSpace(form.ValueColumn),
+		ValueColumns: normalizeSeriesColumns(form.ValueColumns),
+		Stacked:      form.Stacked,
+		ValuePrefix:  strings.TrimSpace(form.ValuePrefix),
+		ValueSuffix:  strings.TrimSpace(form.ValueSuffix),
+		Colors:       normalizeChartColors(form.Colors),
 	})
 	card.FilterMappings = new(db.NewJSON(normalizeFilterMappings(form.FilterMappings)))
 
@@ -348,6 +361,25 @@ func normalizeChartColors(raw []string) []string {
 		if hexColorPattern.MatchString(normalized) {
 			out = append(out, normalized)
 		}
+	}
+
+	return out
+}
+
+func normalizeSeriesColumns(raw []string) []string {
+	if len(raw) == 0 {
+		return nil
+	}
+
+	seen := make(map[string]bool, len(raw))
+	out := make([]string, 0, len(raw))
+	for _, item := range raw {
+		trimmed := strings.TrimSpace(item)
+		if trimmed == "" || seen[trimmed] {
+			continue
+		}
+		seen[trimmed] = true
+		out = append(out, trimmed)
 	}
 
 	return out

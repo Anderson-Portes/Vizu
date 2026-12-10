@@ -11,4 +11,5 @@ var All = []db.Migration{
 	{Name: "2026_12_10_020000_create_dashboards_tables", Run: createDashboardsTables},
 	{Name: "2026_12_10_030000_add_parameters_and_dashboard_filters", Run: addParametersAndDashboardFilters},
 	{Name: "2026_12_10_040000_add_source_filename_to_connections", Run: addSourceFilenameToConnections},
+	{Name: "2026_12_10_050000_create_collections_and_query_executions", Run: createCollectionsAndQueryExecutions},
 }

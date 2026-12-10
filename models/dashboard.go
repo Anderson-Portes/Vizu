@@ -25,11 +25,13 @@ var VALID_COL_SPANS = map[int]bool{
 }
 
 type CardVisualizationConfig struct {
-	LabelColumn string   `json:"labelColumn,omitempty"`
-	ValueColumn string   `json:"valueColumn,omitempty"`
-	ValuePrefix string   `json:"valuePrefix,omitempty"`
-	ValueSuffix string   `json:"valueSuffix,omitempty"`
-	Colors      []string `json:"colors,omitempty"`
+	LabelColumn  string   `json:"labelColumn,omitempty"`
+	ValueColumn  string   `json:"valueColumn,omitempty"`
+	ValueColumns []string `json:"valueColumns,omitempty"`
+	Stacked      bool     `json:"stacked,omitempty"`
+	ValuePrefix  string   `json:"valuePrefix,omitempty"`
+	ValueSuffix  string   `json:"valueSuffix,omitempty"`
+	Colors       []string `json:"colors,omitempty"`
 }
 
 type DashboardFilter struct {
@@ -40,15 +42,18 @@ type DashboardFilter struct {
 }
 
 type Dashboard struct {
-	ID          int64                       `json:"id"`
-	UserID      int64                       `json:"user_id"`
-	Name        string                      `json:"name"`
-	Description *string                     `json:"description"`
-	Filters     *db.JSON[[]DashboardFilter] `json:"filters"`
-	CreatedAt   time.Time                   `json:"created_at"`
-	UpdatedAt   time.Time                   `json:"updated_at"`
+	ID           int64                       `json:"id"`
+	UserID       int64                       `json:"user_id"`
+	CollectionID *int64                      `json:"collection_id"`
+	Name         string                      `json:"name"`
+	Description  *string                     `json:"description"`
+	Filters      *db.JSON[[]DashboardFilter] `json:"filters"`
+	IsFavorite   bool                        `json:"is_favorite" db:",default"`
+	CreatedAt    time.Time                   `json:"created_at"`
+	UpdatedAt    time.Time                   `json:"updated_at"`
 
 	User       *User           `json:"user,omitzero" model:"belongs_to"`
+	Collection *Collection     `json:"collection,omitzero" model:"belongs_to"`
 	Cards      []DashboardCard `json:"cards,omitzero" model:"has_many"`
 	CardsCount *int            `json:"cards_count,omitzero" model:"count"`
 }

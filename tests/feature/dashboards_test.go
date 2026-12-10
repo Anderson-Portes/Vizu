@@ -400,3 +400,55 @@ func TestUsersCanCustomizeAndValidateChartColors(t *testing.T) {
 		AssertOK().
 		AssertProp("dashboard.cards.0.visualization_config.colors.0", "#e11d48")
 }
+
+func TestUsersCanConfigureMultiSeriesAndStackedCharts(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	conn := client.Create(factories.Connection.For("user", user).State(factories.SQLite(":memory:")))
+	saved := client.Create(factories.SavedQuery.For("user", user).For("connection", conn))
+	dash := client.Create(factories.Dashboard.For("user", user))
+
+	client.ActingAs(&user).
+		PostJSON(fmt.Sprintf("/dashboards/%d/cards", dash.ID), map[string]any{
+			"query_id":           saved.ID,
+			"title":              "Revenue vs Cost",
+			"visualization_type": models.VIZ_BAR,
+			"col_span":           8,
+			"label_column":       "month",
+			"value_column":       "revenue",
+			"value_columns":      []string{"revenue", "cost"},
+			"stacked":            true,
+		}).
+		AssertRedirect(fmt.Sprintf("/dashboards/%d", dash.ID))
+
+	client.ActingAs(&user).
+		Get(fmt.Sprintf("/dashboards/%d", dash.ID)).
+		AssertOK().
+		AssertInertia("Dashboards/Show").
+		AssertProp("dashboard.cards.0.visualization_config.valueColumns.0", "revenue").
+		AssertProp("dashboard.cards.0.visualization_config.valueColumns.1", "cost").
+		AssertProp("dashboard.cards.0.visualization_config.stacked", true)
+
+	card, err := db.SelectOne[models.DashboardCard](client.Context(), "select * from dashboard_cards where dashboard_id = ? and title = ?", dash.ID, "Revenue vs Cost")
+	if err != nil {
+		t.Fatalf("expected created multi-series card: %v", err)
+	}
+
+	client.ActingAs(&user).
+		PutJSON(fmt.Sprintf("/dashboards/%d/cards/%d", dash.ID, card.ID), map[string]any{
+			"query_id":           saved.ID,
+			"title":              "Revenue vs Cost",
+			"visualization_type": models.VIZ_LINE,
+			"col_span":           12,
+			"value_columns":      []string{"revenue"},
+			"stacked":            false,
+		}).
+		AssertRedirect(fmt.Sprintf("/dashboards/%d", dash.ID))
+
+	client.ActingAs(&user).
+		Get(fmt.Sprintf("/dashboards/%d", dash.ID)).
+		AssertOK().
+		AssertProp("dashboard.cards.0.col_span", 12).
+		AssertProp("dashboard.cards.0.visualization_config.valueColumns.0", "revenue").
+		AssertProp("dashboard.cards.0.visualization_config.stacked", false)
+}

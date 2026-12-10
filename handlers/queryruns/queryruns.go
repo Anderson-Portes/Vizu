@@ -83,6 +83,33 @@ func Store(r *web.Request) *web.Response {
 		normalizeParamValues(form.ParamValues),
 	)
 
+	user := models.CurrentUser(r)
+	var queryIDPtr *int64
+	if savedQuery != nil {
+		queryIDPtr = &savedQuery.ID
+	}
+
+	status := models.EXEC_STATUS_ERROR
+	var errorMsg *string
+	if result.OK {
+		status = models.EXEC_STATUS_OK
+	} else if result.Error != "" {
+		msg := result.Error
+		errorMsg = &msg
+	}
+
+	models.RecordQueryExecution(r, models.QueryExecution{
+		UserID:       user.ID,
+		ConnectionID: conn.ID,
+		QueryID:      queryIDPtr,
+		Source:       models.EXEC_SOURCE_WORKBENCH,
+		SQLText:      form.SQLText,
+		Status:       status,
+		RowCount:     result.RowCount,
+		DurationMs:   int(result.DurationMs),
+		ErrorMessage: errorMsg,
+	})
+
 	if result.OK && savedQuery != nil && auth.Authorize(r, models.UpdateQuery(savedQuery)) == nil {
 		now := time.Now().UTC()
 		durationMs := int(result.DurationMs)

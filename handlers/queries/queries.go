@@ -31,8 +31,9 @@ const (
 var safeTableIdentifierPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.$]*$`)
 
 type IndexPage struct {
-	Queries          []models.Query `json:"queries"`
-	ConnectionsCount int            `json:"connectionsCount"`
+	Queries          []models.Query      `json:"queries"`
+	Collections      []models.Collection `json:"collections"`
+	ConnectionsCount int                 `json:"connectionsCount"`
 }
 
 func (IndexPage) Component() string {
@@ -41,6 +42,7 @@ func (IndexPage) Component() string {
 
 type CreatePage struct {
 	Connections         []models.Connection `json:"connections"`
+	Collections         []models.Collection `json:"collections"`
 	InitialConnectionID *int64              `json:"initialConnectionId"`
 	InitialSQL          string              `json:"initialSql"`
 }
@@ -52,6 +54,7 @@ func (CreatePage) Component() string {
 type ShowPage struct {
 	Query       models.Query        `json:"query"`
 	Connections []models.Connection `json:"connections"`
+	Collections []models.Collection `json:"collections"`
 }
 
 func (ShowPage) Component() string {
@@ -61,6 +64,7 @@ func (ShowPage) Component() string {
 type EditPage struct {
 	Query       models.Query        `json:"query"`
 	Connections []models.Connection `json:"connections"`
+	Collections []models.Collection `json:"collections"`
 }
 
 func (EditPage) Component() string {
@@ -70,6 +74,7 @@ func (EditPage) Component() string {
 type CreateQuery struct {
 	ConnectionID int64  `json:"connection_id"`
 	Table        string `json:"table"`
+	SQL          string `json:"sql"`
 }
 
 type QueryParameterInput struct {
@@ -107,13 +112,14 @@ type StoreQuery struct {
 	Name         string                `json:"name"`
 	Description  *string               `json:"description"`
 	ConnectionID int64                 `json:"connection_id"`
+	CollectionID *int64                `json:"collection_id"`
 	SQLText      string                `json:"sql_text"`
 	Parameters   []QueryParameterInput `json:"parameters"`
 }
 
 func (f *StoreQuery) Rules() validation.Rules {
 	return validation.For(f,
-		queryValidationRules(&f.Name, &f.Description, &f.ConnectionID, &f.SQLText, &f.Parameters)...,
+		queryValidationRules(&f.Name, &f.Description, &f.ConnectionID, &f.CollectionID, &f.SQLText, &f.Parameters)...,
 	)
 }
 
@@ -121,13 +127,14 @@ type UpdateQuery struct {
 	Name         string                `json:"name"`
 	Description  *string               `json:"description"`
 	ConnectionID int64                 `json:"connection_id"`
+	CollectionID *int64                `json:"collection_id"`
 	SQLText      string                `json:"sql_text"`
 	Parameters   []QueryParameterInput `json:"parameters"`
 }
 
 func (f *UpdateQuery) Rules() validation.Rules {
 	return validation.For(f,
-		queryValidationRules(&f.Name, &f.Description, &f.ConnectionID, &f.SQLText, &f.Parameters)...,
+		queryValidationRules(&f.Name, &f.Description, &f.ConnectionID, &f.CollectionID, &f.SQLText, &f.Parameters)...,
 	)
 }
 
@@ -135,6 +142,7 @@ func queryValidationRules(
 	name *string,
 	description **string,
 	connectionID *int64,
+	collectionID **int64,
 	sqlText *string,
 	parameters *[]QueryParameterInput,
 ) []validation.FieldRules {
@@ -142,6 +150,7 @@ func queryValidationRules(
 		rule.Field(name, rule.Required, rule.Max(MAX_QUERY_NAME_LENGTH)),
 		rule.Field(description, rule.Max(MAX_QUERY_DESCRIPTION_LENGTH)),
 		rule.Field(connectionID, rule.Required, rule.Min(1)),
+		rule.Field(collectionID, rule.When(*collectionID != nil, rule.Min(1))),
 		rule.Field(
 			sqlText,
 			rule.Required,
@@ -177,11 +186,17 @@ func Index(r *web.Request) *web.Response {
 	user := models.CurrentUser(r)
 
 	items, err := model.Query[models.Query]().
-		With("connection").
+		With("connection", "collection").
 		WhereEq("user_id", user.ID).
+		OrderByDesc("is_favorite").
 		OrderByDesc("updated_at").
 		OrderByDesc("id").
 		Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	userCollections, err := listUserCollections(r, user.ID)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -195,6 +210,7 @@ func Index(r *web.Request) *web.Response {
 
 	return inertia.RenderPage(IndexPage{
 		Queries:          items,
+		Collections:      userCollections,
 		ConnectionsCount: connectionsCount,
 	})
 }
@@ -207,16 +223,22 @@ func Create(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	userCollections, err := listUserCollections(r, user.ID)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	queryParams, err := r.Query[CreateQuery]()
 	if err != nil {
 		return web.Fail(err)
 	}
 
 	initialConnectionID := pickInitialConnectionID(connections, queryParams.ConnectionID)
-	initialSQL := buildInitialSQL(queryParams.Table)
+	initialSQL := buildInitialSQL(queryParams.Table, queryParams.SQL)
 
 	return inertia.RenderPage(CreatePage{
 		Connections:         connections,
+		Collections:         userCollections,
 		InitialConnectionID: initialConnectionID,
 		InitialSQL:          initialSQL,
 	})
@@ -236,11 +258,17 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	collectionID, err := authorizeOptionalCollection(r, form.CollectionID)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	user := models.CurrentUser(r)
 	params := toModelParameters(form.Parameters)
 	saved := models.Query{
 		UserID:       user.ID,
 		ConnectionID: conn.ID,
+		CollectionID: collectionID,
 		Name:         strings.TrimSpace(form.Name),
 		Description:  normalizeOptionalText(form.Description),
 		SQLText:      strings.TrimSpace(form.SQLText),
@@ -258,7 +286,7 @@ func Store(r *web.Request) *web.Response {
 
 func Show(r *web.Request) *web.Response {
 	saved, err := model.Query[models.Query]().
-		With("connection").
+		With("connection", "collection").
 		FromRoute(r, "query")
 	if err != nil {
 		return web.Fail(err)
@@ -273,15 +301,21 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	userCollections, err := listUserCollections(r, user.ID)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	return inertia.RenderPage(ShowPage{
 		Query:       saved,
 		Connections: connections,
+		Collections: userCollections,
 	})
 }
 
 func Edit(r *web.Request) *web.Response {
 	saved, err := model.Query[models.Query]().
-		With("connection").
+		With("connection", "collection").
 		FromRoute(r, "query")
 	if err != nil {
 		return web.Fail(err)
@@ -296,9 +330,15 @@ func Edit(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	userCollections, err := listUserCollections(r, user.ID)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	return inertia.RenderPage(EditPage{
 		Query:       saved,
 		Connections: connections,
+		Collections: userCollections,
 	})
 }
 
@@ -324,10 +364,16 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	collectionID, err := authorizeOptionalCollection(r, form.CollectionID)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	params := toModelParameters(form.Parameters)
 	saved.Name = strings.TrimSpace(form.Name)
 	saved.Description = normalizeOptionalText(form.Description)
 	saved.ConnectionID = conn.ID
+	saved.CollectionID = collectionID
 	saved.SQLText = strings.TrimSpace(form.SQLText)
 	saved.Parameters = new(db.NewJSON(params))
 
@@ -366,6 +412,32 @@ func listUserConnections(r *web.Request, userID int64) ([]models.Connection, err
 		Get(r)
 }
 
+func listUserCollections(r *web.Request, userID int64) ([]models.Collection, error) {
+	return model.Query[models.Collection]().
+		WhereEq("user_id", userID).
+		OrderBy("name").
+		OrderBy("id").
+		Get(r)
+}
+
+func authorizeOptionalCollection(r *web.Request, rawID *int64) (*int64, error) {
+	if rawID == nil || *rawID <= 0 {
+		return nil, nil
+	}
+
+	collection, err := model.Find[models.Collection](r, *rawID)
+	if err != nil {
+		return nil, err
+	}
+	if err := auth.Authorize(r, models.ViewCollection(&collection)); err != nil {
+		return nil, err
+	}
+
+	id := collection.ID
+
+	return &id, nil
+}
+
 func pickInitialConnectionID(connections []models.Connection, requested int64) *int64 {
 	if len(connections) == 0 {
 		return nil
@@ -386,7 +458,12 @@ func pickInitialConnectionID(connections []models.Connection, requested int64) *
 	return &id
 }
 
-func buildInitialSQL(rawTable string) string {
+func buildInitialSQL(rawTable string, rawSQL string) string {
+	trimmedSQL := strings.TrimSpace(rawSQL)
+	if trimmedSQL != "" && datasources.ValidateReadOnlySQL(trimmedSQL) == nil {
+		return trimmedSQL
+	}
+
 	table := strings.TrimSpace(rawTable)
 	if table != "" && safeTableIdentifierPattern.MatchString(table) {
 		return fmt.Sprintf("SELECT * FROM %s LIMIT 50;", table)

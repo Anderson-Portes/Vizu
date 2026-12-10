@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"app/handlers/collections"
 	"app/handlers/connectionfiles"
 	"app/handlers/connectionprobes"
 	"app/handlers/connections"
@@ -17,12 +18,15 @@ import (
 	"app/handlers/dashboard"
 	"app/handlers/dashboardcards"
 	"app/handlers/dashboardexecutions"
+	"app/handlers/dashboardfavorites"
 	"app/handlers/dashboardfilters"
 	"app/handlers/dashboards"
 	"app/handlers/home"
 	"app/handlers/passwordresetlinks"
 	"app/handlers/passwordresets"
 	"app/handlers/queries"
+	"app/handlers/queryfavorites"
+	"app/handlers/queryhistory"
 	"app/handlers/queryruns"
 	"app/handlers/registrations"
 	"app/handlers/sessions"
@@ -77,6 +81,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Get("/queries/{query}", queries.Show).Name("queries.show")
 		route.Get("/queries/{query}/edit", queries.Edit).Name("queries.edit")
 		route.Put("/queries/{query}", queries.Update).Name("queries.update")
+		route.Put("/queries/{query}/favorite", queryfavorites.Update).Name("queries.favorite")
 		route.Delete("/queries/{query}", queries.Destroy).Name("queries.destroy")
 
 		route.Get("/dashboards", dashboards.Index).Name("dashboards.index")
@@ -85,7 +90,15 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Get("/dashboards/{dashboard}", dashboards.Show).Name("dashboards.show")
 		route.Get("/dashboards/{dashboard}/edit", dashboards.Edit).Name("dashboards.edit")
 		route.Put("/dashboards/{dashboard}", dashboards.Update).Name("dashboards.update")
+		route.Put("/dashboards/{dashboard}/favorite", dashboardfavorites.Update).Name("dashboards.favorite")
 		route.Delete("/dashboards/{dashboard}", dashboards.Destroy).Name("dashboards.destroy")
+
+		route.Get("/collections", collections.Index).Name("collections.index")
+		route.Post("/collections", collections.Store).Name("collections.store")
+		route.Put("/collections/{collection}", collections.Update).Name("collections.update")
+		route.Delete("/collections/{collection}", collections.Destroy).Name("collections.destroy")
+
+		route.Get("/history", queryhistory.Index).Name("history.index")
 		route.Put("/dashboards/{dashboard}/filters", dashboardfilters.Update).Name("dashboards.filters.update")
 
 		route.Post("/dashboards/{dashboard}/cards", dashboardcards.Store).Name("dashboards.cards.store")
