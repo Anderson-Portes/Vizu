@@ -33,4 +33,3 @@ describe('theme helpers', () => {
         expect(getStoredThemeMode(throwingStorage)).toBe('system');
     });
 });
-
