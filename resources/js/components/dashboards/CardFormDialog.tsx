@@ -1,5 +1,5 @@
 import { useForm } from '@inertiajs/react';
-import { AlertCircle, Loader2, RefreshCw } from 'lucide-react';
+import { AlertCircle, Loader2, Palette, Plus, RefreshCw, X } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 
 import { ChartRenderer } from '@/components/dashboards/ChartRenderer';
@@ -19,10 +19,14 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
     AUTO_FILTER_MAPPING,
+    CHART_COLOR_PRESETS,
     COL_SPAN_OPTIONS,
     DASHBOARD_ROUTES,
+    DEFAULT_CUSTOM_COLORS,
+    MAX_CHART_COLORS,
     NO_FILTER_MAPPING,
     VISUALIZATION_OPTIONS,
+    buildChartSeries,
     getVisualizationMeta,
     resolvePreviewParamValues,
 } from '@/lib/dashboards';
@@ -51,7 +55,155 @@ interface CardFormState {
     value_column: string;
     value_prefix: string;
     value_suffix: string;
+    colors: string[];
     filter_mappings: Record<string, string>;
+}
+
+interface ChartColorsFieldProps {
+    visualizationType: VisualizationType;
+    colors: string[];
+    seriesLabels: string[];
+    error?: string;
+    onChange: (nextColors: string[]) => void;
+}
+
+function ChartColorsField({ visualizationType, colors, seriesLabels, error, onChange }: ChartColorsFieldProps) {
+    const isMultiColor = visualizationType === 'bar' || visualizationType === 'pie';
+
+    function handleAddColor() {
+        if (colors.length >= MAX_CHART_COLORS) {
+            return;
+        }
+
+        const nextColor = DEFAULT_CUSTOM_COLORS[colors.length % DEFAULT_CUSTOM_COLORS.length];
+        onChange([...colors, nextColor]);
+    }
+
+    function handleUpdateColor(index: number, nextHex: string) {
+        if (colors.length === 0) {
+            onChange([nextHex]);
+            return;
+        }
+
+        onChange(colors.map((item, idx) => (idx === index ? nextHex : item)));
+    }
+
+    function handleRemoveColor(index: number) {
+        onChange(colors.filter((_, idx) => idx !== index));
+    }
+
+    return (
+        <div className="space-y-3 rounded-md border bg-muted/25 p-3">
+            <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium">
+                    <Palette className="size-3.5 text-muted-foreground" />
+                    Chart Colors
+                </span>
+                {colors.length > 0 && (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 px-2 text-[11px] text-muted-foreground"
+                        onClick={() => onChange([])}
+                    >
+                        Use theme default
+                    </Button>
+                )}
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+                {CHART_COLOR_PRESETS.map((preset) => {
+                    const active =
+                        (preset.colors.length === 0 && colors.length === 0) ||
+                        (preset.colors.length > 0 &&
+                            preset.colors.length === colors.length &&
+                            preset.colors.every((c, idx) => c === colors[idx]));
+
+                    return (
+                        <Button
+                            key={preset.id}
+                            type="button"
+                            variant={active ? 'secondary' : 'outline'}
+                            size="sm"
+                            className="h-7 gap-1.5 px-2 text-[11px]"
+                            onClick={() => onChange(isMultiColor ? [...preset.colors] : preset.colors.slice(0, 1))}
+                        >
+                            {preset.colors.length > 0 && (
+                                <span className="inline-flex items-center gap-0.5">
+                                    {preset.colors.slice(0, 3).map((c) => (
+                                        <span key={c} className="size-2 rounded-full" style={{ backgroundColor: c }} />
+                                    ))}
+                                </span>
+                            )}
+                            <span>{preset.label}</span>
+                        </Button>
+                    );
+                })}
+            </div>
+
+            {isMultiColor ? (
+                <div className="space-y-2">
+                    <div className="flex flex-wrap gap-2">
+                        {colors.map((color, idx) => (
+                            <div
+                                key={`color-slot-${idx}`}
+                                className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2 py-1"
+                            >
+                                <input
+                                    type="color"
+                                    aria-label={`Color ${idx + 1}`}
+                                    value={color}
+                                    onChange={(event) => handleUpdateColor(idx, event.target.value)}
+                                    className="size-5 cursor-pointer rounded border-0 bg-transparent p-0"
+                                />
+                                <span className="max-w-20 truncate font-mono text-[11px]">
+                                    {seriesLabels[idx] || color}
+                                </span>
+                                <button
+                                    type="button"
+                                    aria-label={`Remove color ${idx + 1}`}
+                                    onClick={() => handleRemoveColor(idx)}
+                                    className="text-muted-foreground hover:text-foreground"
+                                >
+                                    <X className="size-3" />
+                                </button>
+                            </div>
+                        ))}
+
+                        {colors.length < MAX_CHART_COLORS && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-7 px-2 text-xs"
+                                onClick={handleAddColor}
+                            >
+                                <Plus className="size-3" />
+                                Add Color
+                            </Button>
+                        )}
+                    </div>
+                </div>
+            ) : (
+                <div className="flex items-center gap-2.5">
+                    <input
+                        id="card-primary-color"
+                        type="color"
+                        aria-label="Primary chart color"
+                        value={colors[0] ?? DEFAULT_CUSTOM_COLORS[0]}
+                        onChange={(event) => onChange([event.target.value])}
+                        className="size-8 cursor-pointer rounded border bg-background p-0.5"
+                    />
+                    <span className="font-mono text-xs text-muted-foreground">
+                        {colors[0] ? colors[0] : 'Using active light/dark theme color'}
+                    </span>
+                </div>
+            )}
+
+            {error && <p className="text-xs text-destructive">{error}</p>}
+        </div>
+    );
 }
 
 interface ColumnSelectorFieldProps {
@@ -119,6 +271,7 @@ function buildInitialState(
             value_column: editingCard.visualization_config.valueColumn ?? '',
             value_prefix: editingCard.visualization_config.valuePrefix ?? '',
             value_suffix: editingCard.visualization_config.valueSuffix ?? '',
+            colors: editingCard.visualization_config.colors ?? [],
             filter_mappings: editingCard.filter_mappings ?? {},
         };
     }
@@ -134,6 +287,7 @@ function buildInitialState(
         value_column: '',
         value_prefix: '',
         value_suffix: '',
+        colors: [],
         filter_mappings: {},
     };
 }
@@ -272,6 +426,7 @@ export function CardFormDialog({
             value_column: data.value_column,
             value_prefix: data.value_prefix,
             value_suffix: data.value_suffix,
+            colors: data.colors,
             filter_mappings: data.filter_mappings,
         }));
 
@@ -442,6 +597,23 @@ export function CardFormDialog({
                                 </div>
                             )}
 
+                            {form.data.visualization_type !== 'table' && (
+                                <ChartColorsField
+                                    visualizationType={form.data.visualization_type}
+                                    colors={form.data.colors}
+                                    seriesLabels={
+                                        previewResult?.ok
+                                            ? buildChartSeries(previewResult, {
+                                                  labelColumn: form.data.label_column,
+                                                  valueColumn: form.data.value_column,
+                                              }).map((point) => point.label)
+                                            : []
+                                    }
+                                    error={form.errors.colors}
+                                    onChange={(nextColors) => form.setData('colors', nextColors)}
+                                />
+                            )}
+
                             {selectedQueryParams.length > 0 && dashboardFilters.length > 0 && (
                                 <div className="space-y-3 rounded-md border bg-muted/25 p-3">
                                     <p className="text-xs font-medium">Filter Mappings</p>
@@ -540,6 +712,7 @@ export function CardFormDialog({
                                             valueColumn: form.data.value_column,
                                             valuePrefix: form.data.value_prefix,
                                             valueSuffix: form.data.value_suffix,
+                                            colors: form.data.colors,
                                         }}
                                         result={previewResult}
                                     />

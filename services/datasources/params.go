@@ -401,4 +401,3 @@ func readPlaceholderName(runes []rune, start int) (string, int, bool) {
 
 	return name, closeIdx + 2, true
 }
-

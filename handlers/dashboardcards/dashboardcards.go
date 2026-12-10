@@ -1,6 +1,9 @@
 package dashboardcards
 
 import (
+	"context"
+	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -19,7 +22,10 @@ const (
 	MAX_CARD_TITLE_LENGTH  = 120
 	MAX_COLUMN_NAME_LENGTH = 120
 	MAX_AFFIX_LENGTH       = 24
+	MAX_CHART_COLORS       = 12
 )
+
+var hexColorPattern = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
 
 type StoreCard struct {
 	QueryID           int64              `json:"query_id"`
@@ -30,6 +36,7 @@ type StoreCard struct {
 	ValueColumn       string             `json:"value_column"`
 	ValuePrefix       string             `json:"value_prefix"`
 	ValueSuffix       string             `json:"value_suffix"`
+	Colors            []string           `json:"colors"`
 	FilterMappings    map[string]*string `json:"filter_mappings"`
 }
 
@@ -45,6 +52,7 @@ func (f *StoreCard) Rules() validation.Rules {
 			&f.ValueColumn,
 			&f.ValuePrefix,
 			&f.ValueSuffix,
+			&f.Colors,
 		)...,
 	)
 }
@@ -59,6 +67,7 @@ type UpdateCard struct {
 	ValueColumn       string             `json:"value_column"`
 	ValuePrefix       string             `json:"value_prefix"`
 	ValueSuffix       string             `json:"value_suffix"`
+	Colors            []string           `json:"colors"`
 	FilterMappings    map[string]*string `json:"filter_mappings"`
 }
 
@@ -72,6 +81,7 @@ func (f *UpdateCard) Rules() validation.Rules {
 		&f.ValueColumn,
 		&f.ValuePrefix,
 		&f.ValueSuffix,
+		&f.Colors,
 	)
 	rules = append(rules, rule.Field(&f.Position, rule.When(f.Position != nil, rule.Min(0))))
 
@@ -87,6 +97,7 @@ func cardValidationRules(
 	valueCol *string,
 	prefix *string,
 	suffix *string,
+	colors *[]string,
 ) []validation.FieldRules {
 	return []validation.FieldRules{
 		rule.Field(queryID, rule.Required, rule.Min(1)),
@@ -104,6 +115,20 @@ func cardValidationRules(
 		rule.Field(valueCol, rule.Max(MAX_COLUMN_NAME_LENGTH)),
 		rule.Field(prefix, rule.Max(MAX_AFFIX_LENGTH)),
 		rule.Field(suffix, rule.Max(MAX_AFFIX_LENGTH)),
+		rule.Field(
+			colors,
+			rule.Max(MAX_CHART_COLORS),
+			rule.Func(func(_ context.Context, field validation.Field) error {
+				for _, color := range *colors {
+					trimmed := strings.TrimSpace(color)
+					if !hexColorPattern.MatchString(trimmed) {
+						return field.Fail(fmt.Sprintf("Invalid hex color %q. Expected format #RRGGBB.", color))
+					}
+				}
+
+				return nil
+			}),
+		),
 	}
 }
 
@@ -145,6 +170,7 @@ func Store(r *web.Request) *web.Response {
 			ValueColumn: strings.TrimSpace(form.ValueColumn),
 			ValuePrefix: strings.TrimSpace(form.ValuePrefix),
 			ValueSuffix: strings.TrimSpace(form.ValueSuffix),
+			Colors:      normalizeChartColors(form.Colors),
 		}),
 		FilterMappings: new(db.NewJSON(mappings)),
 		Position:       nextPosition,
@@ -195,6 +221,7 @@ func Update(r *web.Request) *web.Response {
 		ValueColumn: strings.TrimSpace(form.ValueColumn),
 		ValuePrefix: strings.TrimSpace(form.ValuePrefix),
 		ValueSuffix: strings.TrimSpace(form.ValueSuffix),
+		Colors:      normalizeChartColors(form.Colors),
 	})
 	card.FilterMappings = new(db.NewJSON(normalizeFilterMappings(form.FilterMappings)))
 
@@ -305,6 +332,22 @@ func normalizeFilterMappings(raw map[string]*string) map[string]string {
 			continue
 		}
 		out[paramName] = filterKey
+	}
+
+	return out
+}
+
+func normalizeChartColors(raw []string) []string {
+	if len(raw) == 0 {
+		return nil
+	}
+
+	out := make([]string, 0, len(raw))
+	for _, color := range raw {
+		normalized := strings.ToLower(strings.TrimSpace(color))
+		if hexColorPattern.MatchString(normalized) {
+			out = append(out, normalized)
+		}
 	}
 
 	return out

@@ -200,4 +200,3 @@ func TestExecuteReadOnlyWithParamsAgainstSQLite(t *testing.T) {
 		t.Fatalf("unexpected error: %s", resFiltered.Error)
 	}
 }
-

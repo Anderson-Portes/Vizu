@@ -16,6 +16,7 @@ export interface CardVisualizationConfig {
     valueColumn?: string;
     valuePrefix?: string;
     valueSuffix?: string;
+    colors?: string[];
 }
 
 export interface DashboardCardRecord {

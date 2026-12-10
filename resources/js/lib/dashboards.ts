@@ -13,6 +13,8 @@ import type { QueryCellValue, QueryExecutionResult, QueryRecord } from '@/types/
 
 export const NO_FILTER_MAPPING = '__none__';
 export const AUTO_FILTER_MAPPING = '__auto__';
+export const MAX_CHART_COLORS = 12;
+export const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 
 export const CHART_COLORS = [
     'var(--chart-1)',
@@ -21,6 +23,39 @@ export const CHART_COLORS = [
     'var(--chart-4)',
     'var(--chart-5)',
 ] as const;
+
+export const DEFAULT_CUSTOM_COLORS: readonly string[] = ['#2563eb', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6'];
+
+export interface ChartColorPreset {
+    id: string;
+    label: string;
+    colors: readonly string[];
+}
+
+export const CHART_COLOR_PRESETS: readonly ChartColorPreset[] = [
+    { id: 'theme', label: 'Theme Default', colors: [] },
+    { id: 'ocean', label: 'Ocean', colors: ['#2563eb', '#0284c7', '#06b6d4', '#14b8a6', '#6366f1'] },
+    { id: 'emerald', label: 'Emerald', colors: ['#059669', '#10b981', '#84cc16', '#0d9488', '#22c55e'] },
+    { id: 'sunset', label: 'Sunset', colors: ['#e11d48', '#f97316', '#f59e0b', '#ec4899', '#eab308'] },
+    { id: 'violet', label: 'Violet', colors: ['#7c3aed', '#8b5cf6', '#a855f7', '#ec4899', '#6366f1'] },
+];
+
+export function sanitizeHexColors(customColors?: readonly string[]): string[] {
+    if (!customColors || customColors.length === 0) {
+        return [];
+    }
+
+    return customColors.map((color) => color.trim().toLowerCase()).filter((color) => HEX_COLOR_PATTERN.test(color));
+}
+
+export function resolveChartPalette(customColors?: readonly string[]): readonly string[] {
+    const valid = sanitizeHexColors(customColors);
+    if (valid.length > 0) {
+        return valid;
+    }
+
+    return CHART_COLORS;
+}
 
 export const DASHBOARD_ROUTES = {
     INDEX: '/dashboards',

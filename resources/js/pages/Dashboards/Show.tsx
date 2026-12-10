@@ -117,6 +117,7 @@ export default function Show({ dashboard, savedQueries }: ShowProps) {
                 value_column: card.visualization_config.valueColumn ?? '',
                 value_prefix: card.visualization_config.valuePrefix ?? '',
                 value_suffix: card.visualization_config.valueSuffix ?? '',
+                colors: card.visualization_config.colors ?? [],
                 filter_mappings: card.filter_mappings ?? {},
             },
             { preserveScroll: true },

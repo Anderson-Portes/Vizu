@@ -345,3 +345,58 @@ func TestUsersCanConfigureAndApplyDashboardFilters(t *testing.T) {
 		AssertJSONPath(fmt.Sprintf("results.%d.ok", card.ID), true).
 		AssertJSONPath(fmt.Sprintf("results.%d.rowCount", card.ID), 3)
 }
+
+func TestUsersCanCustomizeAndValidateChartColors(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	conn := client.Create(factories.Connection.For("user", user).State(factories.SQLite(":memory:")))
+	saved := client.Create(factories.SavedQuery.For("user", user).For("connection", conn))
+	dash := client.Create(factories.Dashboard.For("user", user))
+
+	client.ActingAs(&user).
+		PostJSON(fmt.Sprintf("/dashboards/%d/cards", dash.ID), map[string]any{
+			"query_id":           saved.ID,
+			"title":              "Invalid Colors",
+			"visualization_type": models.VIZ_BAR,
+			"col_span":           6,
+			"colors":             []string{"red"},
+		}).
+		AssertInvalid("colors")
+
+	client.ActingAs(&user).
+		PostJSON(fmt.Sprintf("/dashboards/%d/cards", dash.ID), map[string]any{
+			"query_id":           saved.ID,
+			"title":              "Custom Palette Bar",
+			"visualization_type": models.VIZ_BAR,
+			"col_span":           6,
+			"colors":             []string{"#2563EB", "#10b981"},
+		}).
+		AssertRedirect(fmt.Sprintf("/dashboards/%d", dash.ID))
+
+	card, err := db.SelectOne[models.DashboardCard](client.Context(), "select * from dashboard_cards where dashboard_id = ? and title = ?", dash.ID, "Custom Palette Bar")
+	if err != nil {
+		t.Fatalf("expected created colored card: %v", err)
+	}
+
+	client.ActingAs(&user).
+		Get(fmt.Sprintf("/dashboards/%d", dash.ID)).
+		AssertOK().
+		AssertInertia("Dashboards/Show").
+		AssertProp("dashboard.cards.0.visualization_config.colors.0", "#2563eb").
+		AssertProp("dashboard.cards.0.visualization_config.colors.1", "#10b981")
+
+	client.ActingAs(&user).
+		PutJSON(fmt.Sprintf("/dashboards/%d/cards/%d", dash.ID, card.ID), map[string]any{
+			"query_id":           saved.ID,
+			"title":              "Custom Palette Bar",
+			"visualization_type": models.VIZ_PIE,
+			"col_span":           6,
+			"colors":             []string{"#e11d48"},
+		}).
+		AssertRedirect(fmt.Sprintf("/dashboards/%d", dash.ID))
+
+	client.ActingAs(&user).
+		Get(fmt.Sprintf("/dashboards/%d", dash.ID)).
+		AssertOK().
+		AssertProp("dashboard.cards.0.visualization_config.colors.0", "#e11d48")
+}

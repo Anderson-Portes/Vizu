@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import type { QueryExecutionResult } from '@/types/queries';
 
 import {
+    CHART_COLORS,
     DASHBOARD_ROUTES,
     NO_FILTER_MAPPING,
     buildChartSeries,
@@ -10,6 +11,7 @@ import {
     extractKpiMetric,
     getColSpanClass,
     getVisualizationMeta,
+    resolveChartPalette,
     resolvePreviewParamValues,
     toNumericValue,
 } from './dashboards';
@@ -143,5 +145,11 @@ describe('dashboards helpers', () => {
             area: 'eu',
             fixed: '10',
         });
+    });
+
+    it('resolves custom chart hex palettes with theme fallback', () => {
+        expect(resolveChartPalette()).toEqual(CHART_COLORS);
+        expect(resolveChartPalette([])).toEqual(CHART_COLORS);
+        expect(resolveChartPalette(['invalid', ' #2563EB ', '#10b981'])).toEqual(['#2563eb', '#10b981']);
     });
 });

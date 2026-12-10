@@ -23,4 +23,3 @@ func addParametersAndDashboardFilters(ctx context.Context) error {
 		table.JSON("filter_mappings").Nullable()
 	})
 }
-

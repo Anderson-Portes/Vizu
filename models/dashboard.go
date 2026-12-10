@@ -25,10 +25,11 @@ var VALID_COL_SPANS = map[int]bool{
 }
 
 type CardVisualizationConfig struct {
-	LabelColumn string `json:"labelColumn,omitempty"`
-	ValueColumn string `json:"valueColumn,omitempty"`
-	ValuePrefix string `json:"valuePrefix,omitempty"`
-	ValueSuffix string `json:"valueSuffix,omitempty"`
+	LabelColumn string   `json:"labelColumn,omitempty"`
+	ValueColumn string   `json:"valueColumn,omitempty"`
+	ValuePrefix string   `json:"valuePrefix,omitempty"`
+	ValueSuffix string   `json:"valueSuffix,omitempty"`
+	Colors      []string `json:"colors,omitempty"`
 }
 
 type DashboardFilter struct {
