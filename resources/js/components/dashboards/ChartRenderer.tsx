@@ -6,6 +6,7 @@ import {
     BarChart,
     CartesianGrid,
     Cell,
+    Legend,
     Line,
     LineChart,
     Pie,
@@ -18,7 +19,13 @@ import {
 
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { CHART_COLORS, buildChartSeries, extractKpiMetric, resolveChartPalette } from '@/lib/dashboards';
+import {
+    CHART_COLORS,
+    buildChartSeries,
+    buildMultiSeriesData,
+    extractKpiMetric,
+    resolveChartPalette,
+} from '@/lib/dashboards';
 import { formatCellValue } from '@/lib/queries';
 import type { CardVisualizationConfig, VisualizationType } from '@/types/dashboards';
 import type { QueryExecutionResult } from '@/types/queries';
@@ -78,12 +85,14 @@ function renderKpi({ result, config }: RendererContext) {
 }
 
 function renderBar({ result, config }: RendererContext) {
-    const data = buildChartSeries(result, config);
-    if (data.length === 0) {
+    const { series, data } = buildMultiSeriesData(result, config);
+    if (data.length === 0 || series.length === 0) {
         return renderEmptyChartState('No numeric column found to plot bar chart.');
     }
 
     const palette = resolveChartPalette(config?.colors);
+    const isMultiSeries = series.length > 1;
+    const stackId = config?.stacked ? 'stack' : undefined;
 
     return (
         <div className="h-64 w-full">
@@ -93,11 +102,25 @@ function renderBar({ result, config }: RendererContext) {
                     <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} tickLine={false} />
                     <YAxis tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} />
                     <Tooltip contentStyle={TOOLTIP_CONTENT_STYLE} />
-                    <Bar dataKey="value" radius={[6, 6, 0, 0]} fill={palette[0]}>
-                        {data.map((_, idx) => (
-                            <Cell key={`bar-cell-${idx}`} fill={palette[idx % palette.length]} />
-                        ))}
-                    </Bar>
+                    {isMultiSeries && <Legend wrapperStyle={{ fontSize: '12px' }} />}
+                    {isMultiSeries ? (
+                        series.map((item, sIdx) => (
+                            <Bar
+                                key={item.dataKey}
+                                dataKey={item.dataKey}
+                                name={item.name}
+                                stackId={stackId}
+                                fill={palette[sIdx % palette.length]}
+                                radius={config?.stacked ? [0, 0, 0, 0] : [4, 4, 0, 0]}
+                            />
+                        ))
+                    ) : (
+                        <Bar dataKey={series[0].dataKey} name={series[0].name} radius={[6, 6, 0, 0]} fill={palette[0]}>
+                            {data.map((_, idx) => (
+                                <Cell key={`bar-cell-${idx}`} fill={palette[idx % palette.length]} />
+                            ))}
+                        </Bar>
+                    )}
                 </BarChart>
             </ResponsiveContainer>
         </div>
@@ -105,12 +128,13 @@ function renderBar({ result, config }: RendererContext) {
 }
 
 function renderLine({ result, config }: RendererContext) {
-    const data = buildChartSeries(result, config);
-    if (data.length === 0) {
+    const { series, data } = buildMultiSeriesData(result, config);
+    if (data.length === 0 || series.length === 0) {
         return renderEmptyChartState('No numeric column found to plot line chart.');
     }
 
     const palette = resolveChartPalette(config?.colors);
+    const isMultiSeries = series.length > 1;
 
     return (
         <div className="h-64 w-full">
@@ -120,14 +144,23 @@ function renderLine({ result, config }: RendererContext) {
                     <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} tickLine={false} />
                     <YAxis tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} />
                     <Tooltip contentStyle={TOOLTIP_CONTENT_STYLE} />
-                    <Line
-                        type="monotone"
-                        dataKey="value"
-                        stroke={palette[0]}
-                        strokeWidth={2.5}
-                        dot={{ r: 3.5, fill: palette[0] }}
-                        activeDot={{ r: 5 }}
-                    />
+                    {isMultiSeries && <Legend wrapperStyle={{ fontSize: '12px' }} />}
+                    {series.map((item, sIdx) => {
+                        const color = palette[sIdx % palette.length];
+
+                        return (
+                            <Line
+                                key={item.dataKey}
+                                type="monotone"
+                                dataKey={item.dataKey}
+                                name={item.name}
+                                stroke={color}
+                                strokeWidth={2.5}
+                                dot={{ r: 3.5, fill: color }}
+                                activeDot={{ r: 5 }}
+                            />
+                        );
+                    })}
                 </LineChart>
             </ResponsiveContainer>
         </div>
@@ -135,14 +168,15 @@ function renderLine({ result, config }: RendererContext) {
 }
 
 function renderArea({ result, config }: RendererContext) {
-    const data = buildChartSeries(result, config);
-    if (data.length === 0) {
+    const { series, data } = buildMultiSeriesData(result, config);
+    if (data.length === 0 || series.length === 0) {
         return renderEmptyChartState('No numeric column found to plot area chart.');
     }
 
     const palette = resolveChartPalette(config?.colors);
     const hasCustomColor = (config?.colors?.length ?? 0) > 0;
-    const areaColor = hasCustomColor ? palette[0] : CHART_COLORS[1];
+    const isMultiSeries = series.length > 1;
+    const stackId = config?.stacked ? 'stack' : undefined;
 
     return (
         <div className="h-64 w-full">
@@ -152,14 +186,28 @@ function renderArea({ result, config }: RendererContext) {
                     <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} tickLine={false} />
                     <YAxis tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} />
                     <Tooltip contentStyle={TOOLTIP_CONTENT_STYLE} />
-                    <Area
-                        type="monotone"
-                        dataKey="value"
-                        stroke={areaColor}
-                        strokeWidth={2}
-                        fill={areaColor}
-                        fillOpacity={0.22}
-                    />
+                    {isMultiSeries && <Legend wrapperStyle={{ fontSize: '12px' }} />}
+                    {series.map((item, sIdx) => {
+                        const areaColor = isMultiSeries
+                            ? palette[sIdx % palette.length]
+                            : hasCustomColor
+                              ? palette[0]
+                              : CHART_COLORS[1];
+
+                        return (
+                            <Area
+                                key={item.dataKey}
+                                type="monotone"
+                                dataKey={item.dataKey}
+                                name={item.name}
+                                stackId={stackId}
+                                stroke={areaColor}
+                                strokeWidth={2}
+                                fill={areaColor}
+                                fillOpacity={0.22}
+                            />
+                        );
+                    })}
                 </AreaChart>
             </ResponsiveContainer>
         </div>

@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { Eye, LayoutGrid, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Eye, LayoutGrid, Pencil, Plus, Search, Star, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
@@ -14,23 +14,44 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { AppLayout } from '@/layouts/AppLayout';
 import { DASHBOARD_ROUTES } from '@/lib/dashboards';
+import type { CollectionRecord } from '@/types/collections';
 import type { DashboardRecord } from '@/types/dashboards';
+
+const ALL_COLLECTIONS_VALUE = '__all__';
 
 interface DashboardsIndexProps {
     dashboards: DashboardRecord[];
+    collections?: CollectionRecord[];
     queriesCount: number;
 }
 
-export default function Index({ dashboards, queriesCount }: DashboardsIndexProps) {
+export default function Index({ dashboards, collections = [], queriesCount }: DashboardsIndexProps) {
     const [searchTerm, setSearchTerm] = useState('');
+    const [collectionFilter, setCollectionFilter] = useState<string>(() => {
+        if (typeof window === 'undefined') {
+            return ALL_COLLECTIONS_VALUE;
+        }
+
+        return new URLSearchParams(window.location.search).get('collection') || ALL_COLLECTIONS_VALUE;
+    });
+    const [favoritesOnly, setFavoritesOnly] = useState(false);
     const [deletingDashboard, setDeletingDashboard] = useState<DashboardRecord | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
 
     const normalizedSearch = searchTerm.trim().toLowerCase();
     const filteredDashboards = dashboards.filter((dash) => {
+        if (favoritesOnly && !dash.is_favorite) {
+            return false;
+        }
+
+        if (collectionFilter !== ALL_COLLECTIONS_VALUE && String(dash.collection_id ?? '') !== collectionFilter) {
+            return false;
+        }
+
         if (!normalizedSearch) {
             return true;
         }
@@ -102,14 +123,40 @@ export default function Index({ dashboards, queriesCount }: DashboardsIndexProps
             ) : (
                 <div className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="relative w-full max-w-sm">
-                            <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
-                            <Input
-                                value={searchTerm}
-                                onChange={(event) => setSearchTerm(event.target.value)}
-                                placeholder="Search dashboards..."
-                                className="pl-8"
-                            />
+                        <div className="flex flex-wrap items-center gap-2">
+                            <div className="relative w-full sm:w-64">
+                                <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
+                                <Input
+                                    value={searchTerm}
+                                    onChange={(event) => setSearchTerm(event.target.value)}
+                                    placeholder="Search dashboards..."
+                                    className="pl-8"
+                                />
+                            </div>
+                            {collections.length > 0 && (
+                                <Select value={collectionFilter} onValueChange={setCollectionFilter}>
+                                    <SelectTrigger className="w-[180px]">
+                                        <SelectValue placeholder="All collections" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value={ALL_COLLECTIONS_VALUE}>All collections</SelectItem>
+                                        {collections.map((collection) => (
+                                            <SelectItem key={collection.id} value={String(collection.id)}>
+                                                {collection.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            )}
+                            <Button
+                                type="button"
+                                variant={favoritesOnly ? 'default' : 'outline'}
+                                size="sm"
+                                onClick={() => setFavoritesOnly((prev) => !prev)}
+                            >
+                                <Star className={favoritesOnly ? 'fill-current' : ''} />
+                                Favorites
+                            </Button>
                         </div>
                         <Badge variant="secondary">
                             {filteredDashboards.length} {filteredDashboards.length === 1 ? 'dashboard' : 'dashboards'}
@@ -131,17 +178,56 @@ export default function Index({ dashboards, queriesCount }: DashboardsIndexProps
                                     <Card key={dash.id} className="flex flex-col justify-between">
                                         <CardHeader className="space-y-2">
                                             <div className="flex items-start justify-between gap-2">
-                                                <CardTitle className="text-lg">
-                                                    <Link
-                                                        href={DASHBOARD_ROUTES.SHOW(dash.id)}
-                                                        className="hover:underline"
+                                                <div className="space-y-1.5">
+                                                    <CardTitle className="text-lg">
+                                                        <Link
+                                                            href={DASHBOARD_ROUTES.SHOW(dash.id)}
+                                                            className="hover:underline"
+                                                        >
+                                                            {dash.name}
+                                                        </Link>
+                                                    </CardTitle>
+                                                    {dash.collection && (
+                                                        <Badge variant="secondary" className="gap-1.5 text-[11px]">
+                                                            <span
+                                                                className="size-1.5 rounded-full"
+                                                                style={{
+                                                                    backgroundColor: dash.collection.color ?? undefined,
+                                                                }}
+                                                            />
+                                                            {dash.collection.name}
+                                                        </Badge>
+                                                    )}
+                                                </div>
+                                                <div className="flex items-center gap-1">
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="icon-sm"
+                                                        title={
+                                                            dash.is_favorite ? 'Remove favorite' : 'Mark as favorite'
+                                                        }
+                                                        onClick={() =>
+                                                            router.put(
+                                                                DASHBOARD_ROUTES.FAVORITE(dash.id),
+                                                                {},
+                                                                { preserveScroll: true },
+                                                            )
+                                                        }
                                                     >
-                                                        {dash.name}
-                                                    </Link>
-                                                </CardTitle>
-                                                <Badge variant="outline">
-                                                    {widgetCount} {widgetCount === 1 ? 'widget' : 'widgets'}
-                                                </Badge>
+                                                        <Star
+                                                            className={
+                                                                dash.is_favorite
+                                                                    ? 'fill-amber-400 text-amber-500'
+                                                                    : 'text-muted-foreground'
+                                                            }
+                                                        />
+                                                        <span className="sr-only">Toggle favorite</span>
+                                                    </Button>
+                                                    <Badge variant="outline">
+                                                        {widgetCount} {widgetCount === 1 ? 'widget' : 'widgets'}
+                                                    </Badge>
+                                                </div>
                                             </div>
                                             <CardDescription className="line-clamp-2 min-h-[2.5rem] text-xs">
                                                 {dash.description || 'No description added.'}

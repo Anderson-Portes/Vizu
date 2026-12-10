@@ -22,6 +22,7 @@ import {
     runSqlQuery,
     syncQueryParameters,
 } from '@/lib/queries';
+import type { CollectionRecord } from '@/types/collections';
 import type { ConnectionRecord, SchemaOverview } from '@/types/connections';
 import type {
     ParameterType,
@@ -31,10 +32,13 @@ import type {
     QueryRecord,
 } from '@/types/queries';
 
+const NO_COLLECTION_VALUE = '__none__';
+
 interface SqlWorkbenchProps {
     mode: 'create' | 'edit' | 'show';
     query?: QueryRecord;
     connections: ConnectionRecord[];
+    collections?: CollectionRecord[];
     initialConnectionId?: number | null;
     initialSql?: string;
     autoRun?: boolean;
@@ -44,6 +48,7 @@ export function SqlWorkbench({
     mode,
     query,
     connections,
+    collections = [],
     initialConnectionId = null,
     initialSql = 'SELECT 1 AS status;',
     autoRun = false,
@@ -56,6 +61,7 @@ export function SqlWorkbench({
         name: query?.name ?? '',
         description: query?.description ?? '',
         connection_id: defaultConnectionId ? String(defaultConnectionId) : '',
+        collection_id: query?.collection_id ? String(query.collection_id) : '',
         sql_text: initialSqlText,
         parameters: initialParameters,
     });
@@ -160,6 +166,7 @@ export function SqlWorkbench({
             name: data.name,
             description: data.description.trim() || null,
             connection_id: Number(data.connection_id) || 0,
+            collection_id: data.collection_id ? Number(data.collection_id) : null,
             sql_text: data.sql_text,
             parameters: data.parameters,
         }));
@@ -242,17 +249,44 @@ export function SqlWorkbench({
                                 </div>
                             </div>
 
-                            <div className="space-y-2">
-                                <Label htmlFor="query-description">Description (optional)</Label>
-                                <Input
-                                    id="query-description"
-                                    value={form.data.description}
-                                    onChange={(event) => form.setData('description', event.target.value)}
-                                    placeholder="Counts confirmed signups grouped by week"
-                                />
-                                {form.errors.description && (
-                                    <p className="text-xs text-destructive">{form.errors.description}</p>
-                                )}
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <div className="space-y-2">
+                                    <Label htmlFor="query-description">Description (optional)</Label>
+                                    <Input
+                                        id="query-description"
+                                        value={form.data.description}
+                                        onChange={(event) => form.setData('description', event.target.value)}
+                                        placeholder="Counts confirmed signups grouped by week"
+                                    />
+                                    {form.errors.description && (
+                                        <p className="text-xs text-destructive">{form.errors.description}</p>
+                                    )}
+                                </div>
+
+                                <div className="space-y-2">
+                                    <Label htmlFor="query-collection">Collection (optional)</Label>
+                                    <Select
+                                        value={form.data.collection_id || NO_COLLECTION_VALUE}
+                                        onValueChange={(value) =>
+                                            form.setData('collection_id', value === NO_COLLECTION_VALUE ? '' : value)
+                                        }
+                                    >
+                                        <SelectTrigger id="query-collection">
+                                            <SelectValue placeholder="No collection" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value={NO_COLLECTION_VALUE}>No collection</SelectItem>
+                                            {collections.map((collection) => (
+                                                <SelectItem key={collection.id} value={String(collection.id)}>
+                                                    {collection.name}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    {form.errors.collection_id && (
+                                        <p className="text-xs text-destructive">{form.errors.collection_id}</p>
+                                    )}
+                                </div>
                             </div>
 
                             <div className="space-y-2">

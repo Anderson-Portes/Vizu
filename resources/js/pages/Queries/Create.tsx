@@ -11,15 +11,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AppLayout } from '@/layouts/AppLayout';
 import { CONNECTION_ROUTES } from '@/lib/connections';
 import { QUERY_ROUTES } from '@/lib/queries';
+import type { CollectionRecord } from '@/types/collections';
 import type { ConnectionRecord } from '@/types/connections';
 
 interface CreateProps {
     connections: ConnectionRecord[];
+    collections?: CollectionRecord[];
     initialConnectionId: number | null;
     initialSql: string;
 }
 
-export default function Create({ connections, initialConnectionId, initialSql }: CreateProps) {
+export default function Create({ connections, collections = [], initialConnectionId, initialSql }: CreateProps) {
     const [activeTab, setActiveTab] = useState<'sql' | 'visual'>('sql');
     const [editorSeed, setEditorSeed] = useState<{
         key: number;
@@ -103,6 +105,7 @@ export default function Create({ connections, initialConnectionId, initialSql }:
                             key={editorSeed.key}
                             mode="create"
                             connections={connections}
+                            collections={collections}
                             initialConnectionId={editorSeed.connectionId}
                             initialSql={editorSeed.sql}
                             autoRun={editorSeed.autoRun}

@@ -6,6 +6,8 @@ import {
     ChevronDown,
     Database,
     FileCode2,
+    Folder,
+    History,
     LayoutDashboard,
     LayoutGrid,
     LogOut,
@@ -26,6 +28,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { AUTH_ROUTES, getFlashStatus, getUserInitials } from '@/lib/auth';
+import { COLLECTION_ROUTES, HISTORY_ROUTES } from '@/lib/collections';
 import { CONNECTION_ROUTES } from '@/lib/connections';
 import { DASHBOARD_ROUTES } from '@/lib/dashboards';
 import { QUERY_ROUTES } from '@/lib/queries';
@@ -33,7 +36,7 @@ import type { AuthSharedProps } from '@/types/auth';
 
 interface AppLayoutProps {
     title: string;
-    activeNav?: 'dashboard' | 'connections' | 'queries' | 'dashboards';
+    activeNav?: 'dashboard' | 'connections' | 'queries' | 'dashboards' | 'collections' | 'history';
     children: ReactNode;
 }
 
@@ -71,7 +74,7 @@ export function AppLayout({ title, activeNav = 'dashboard', children }: AppLayou
             <Head title={`${title} — Vizu`} />
 
             <div className="min-h-screen bg-muted/30 text-foreground">
-                <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur-sm">
+                <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur-sm print:hidden">
                     <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
                         <div className="flex items-center gap-6">
                             <div className="flex items-center gap-2.5">
@@ -112,6 +115,18 @@ export function AppLayout({ title, activeNav = 'dashboard', children }: AppLayou
                                     <Link href={DASHBOARD_ROUTES.INDEX}>
                                         <LayoutGrid />
                                         <span>Dashboards</span>
+                                    </Link>
+                                </Button>
+                                <Button variant={activeNav === 'collections' ? 'secondary' : 'ghost'} size="sm" asChild>
+                                    <Link href={COLLECTION_ROUTES.INDEX}>
+                                        <Folder />
+                                        <span className="hidden md:inline">Collections</span>
+                                    </Link>
+                                </Button>
+                                <Button variant={activeNav === 'history' ? 'secondary' : 'ghost'} size="sm" asChild>
+                                    <Link href={HISTORY_ROUTES.INDEX}>
+                                        <History />
+                                        <span className="hidden md:inline">History</span>
                                     </Link>
                                 </Button>
                             </nav>

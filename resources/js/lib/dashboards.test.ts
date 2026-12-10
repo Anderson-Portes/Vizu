@@ -8,6 +8,7 @@ import {
     NO_FILTER_MAPPING,
     buildChartSeries,
     buildInitialFilterValues,
+    buildMultiSeriesData,
     extractKpiMetric,
     getColSpanClass,
     getVisualizationMeta,
@@ -151,5 +152,37 @@ describe('dashboards helpers', () => {
         expect(resolveChartPalette()).toEqual(CHART_COLORS);
         expect(resolveChartPalette([])).toEqual(CHART_COLORS);
         expect(resolveChartPalette(['invalid', ' #2563EB ', '#10b981'])).toEqual(['#2563eb', '#10b981']);
+    });
+
+    it('builds multi-series data points cleanly across multiple numeric columns', () => {
+        const multiResult: QueryExecutionResult = {
+            ok: true,
+            columns: [
+                { name: 'month', type: 'TEXT' },
+                { name: 'revenue', type: 'INT' },
+                { name: 'cost', type: 'INT' },
+            ],
+            rows: [
+                ['Jan', 100, 40],
+                ['Feb', 150, 55],
+            ],
+            rowCount: 2,
+            durationMs: 4,
+            truncated: false,
+        };
+
+        const built = buildMultiSeriesData(multiResult, {
+            labelColumn: 'month',
+            valueColumns: ['revenue', 'cost'],
+        });
+
+        expect(built.series).toEqual([
+            { dataKey: 's0', name: 'revenue' },
+            { dataKey: 's1', name: 'cost' },
+        ]);
+        expect(built.data).toEqual([
+            { label: 'Jan', s0: 100, s1: 40 },
+            { label: 'Feb', s0: 150, s1: 55 },
+        ]);
     });
 });

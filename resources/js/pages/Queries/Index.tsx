@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { Database, Eye, FileCode2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Database, Eye, FileCode2, Pencil, Plus, Search, Star, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
@@ -14,25 +14,46 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { AppLayout } from '@/layouts/AppLayout';
 import { CONNECTION_ROUTES, getDriverMeta } from '@/lib/connections';
 import { QUERY_ROUTES } from '@/lib/queries';
+import type { CollectionRecord } from '@/types/collections';
 import type { QueryRecord } from '@/types/queries';
+
+const ALL_COLLECTIONS_VALUE = '__all__';
 
 interface QueriesIndexProps {
     queries: QueryRecord[];
+    collections?: CollectionRecord[];
     connectionsCount: number;
 }
 
-export default function Index({ queries, connectionsCount }: QueriesIndexProps) {
+export default function Index({ queries, collections = [], connectionsCount }: QueriesIndexProps) {
     const [searchTerm, setSearchTerm] = useState('');
+    const [collectionFilter, setCollectionFilter] = useState<string>(() => {
+        if (typeof window === 'undefined') {
+            return ALL_COLLECTIONS_VALUE;
+        }
+
+        return new URLSearchParams(window.location.search).get('collection') || ALL_COLLECTIONS_VALUE;
+    });
+    const [favoritesOnly, setFavoritesOnly] = useState(false);
     const [deletingQuery, setDeletingQuery] = useState<QueryRecord | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
 
     const normalizedSearch = searchTerm.trim().toLowerCase();
     const filteredQueries = queries.filter((item) => {
+        if (favoritesOnly && !item.is_favorite) {
+            return false;
+        }
+
+        if (collectionFilter !== ALL_COLLECTIONS_VALUE && String(item.collection_id ?? '') !== collectionFilter) {
+            return false;
+        }
+
         if (!normalizedSearch) {
             return true;
         }
@@ -117,14 +138,40 @@ export default function Index({ queries, connectionsCount }: QueriesIndexProps) 
             ) : (
                 <Card>
                     <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
-                        <div className="relative w-full max-w-sm">
-                            <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
-                            <Input
-                                value={searchTerm}
-                                onChange={(event) => setSearchTerm(event.target.value)}
-                                placeholder="Search saved queries by name or SQL..."
-                                className="pl-8"
-                            />
+                        <div className="flex flex-wrap items-center gap-2">
+                            <div className="relative w-full sm:w-64">
+                                <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
+                                <Input
+                                    value={searchTerm}
+                                    onChange={(event) => setSearchTerm(event.target.value)}
+                                    placeholder="Search saved queries..."
+                                    className="pl-8"
+                                />
+                            </div>
+                            {collections.length > 0 && (
+                                <Select value={collectionFilter} onValueChange={setCollectionFilter}>
+                                    <SelectTrigger className="w-[180px]">
+                                        <SelectValue placeholder="All collections" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value={ALL_COLLECTIONS_VALUE}>All collections</SelectItem>
+                                        {collections.map((collection) => (
+                                            <SelectItem key={collection.id} value={String(collection.id)}>
+                                                {collection.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            )}
+                            <Button
+                                type="button"
+                                variant={favoritesOnly ? 'default' : 'outline'}
+                                size="sm"
+                                onClick={() => setFavoritesOnly((prev) => !prev)}
+                            >
+                                <Star className={favoritesOnly ? 'fill-current' : ''} />
+                                Favorites
+                            </Button>
                         </div>
                         <Badge variant="secondary">
                             {filteredQueries.length} {filteredQueries.length === 1 ? 'query' : 'queries'}
@@ -151,15 +198,58 @@ export default function Index({ queries, connectionsCount }: QueriesIndexProps) 
                                     {filteredQueries.map((item) => (
                                         <TableRow key={item.id}>
                                             <TableCell className="pl-6 font-medium">
-                                                <div className="space-y-0.5">
-                                                    <Link href={QUERY_ROUTES.SHOW(item.id)} className="hover:underline">
-                                                        {item.name}
-                                                    </Link>
-                                                    {item.description && (
-                                                        <p className="max-w-xs truncate text-xs font-normal text-muted-foreground">
-                                                            {item.description}
-                                                        </p>
-                                                    )}
+                                                <div className="flex items-start gap-2">
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="icon-sm"
+                                                        title={
+                                                            item.is_favorite ? 'Remove favorite' : 'Mark as favorite'
+                                                        }
+                                                        onClick={() =>
+                                                            router.put(
+                                                                QUERY_ROUTES.FAVORITE(item.id),
+                                                                {},
+                                                                { preserveScroll: true },
+                                                            )
+                                                        }
+                                                    >
+                                                        <Star
+                                                            className={
+                                                                item.is_favorite
+                                                                    ? 'fill-amber-400 text-amber-500'
+                                                                    : 'text-muted-foreground'
+                                                            }
+                                                        />
+                                                        <span className="sr-only">Toggle favorite</span>
+                                                    </Button>
+                                                    <div className="space-y-1">
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            <Link
+                                                                href={QUERY_ROUTES.SHOW(item.id)}
+                                                                className="hover:underline"
+                                                            >
+                                                                {item.name}
+                                                            </Link>
+                                                            {item.collection && (
+                                                                <Badge variant="outline" className="gap-1 text-[11px]">
+                                                                    <span
+                                                                        className="size-1.5 rounded-full"
+                                                                        style={{
+                                                                            backgroundColor:
+                                                                                item.collection.color ?? undefined,
+                                                                        }}
+                                                                    />
+                                                                    {item.collection.name}
+                                                                </Badge>
+                                                            )}
+                                                        </div>
+                                                        {item.description && (
+                                                            <p className="max-w-xs truncate text-xs font-normal text-muted-foreground">
+                                                                {item.description}
+                                                            </p>
+                                                        )}
+                                                    </div>
                                                 </div>
                                             </TableCell>
                                             <TableCell>

@@ -142,3 +142,15 @@
         @apply bg-background text-foreground;
     }
 }
+
+@media print {
+    body {
+        background: white !important;
+        color: black !important;
+    }
+
+    main {
+        max-width: 100% !important;
+        padding: 0 !important;
+    }
+}

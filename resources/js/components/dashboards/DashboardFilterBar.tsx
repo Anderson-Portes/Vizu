@@ -34,7 +34,7 @@ export function DashboardFilterBar({
     }
 
     return (
-        <Card>
+        <Card className="print:hidden">
             <CardContent className="pt-4">
                 <form onSubmit={handleSubmit} className="flex flex-wrap items-end gap-4">
                     <div className="flex items-center gap-1.5 pb-2 text-xs font-medium tracking-wider text-muted-foreground uppercase">

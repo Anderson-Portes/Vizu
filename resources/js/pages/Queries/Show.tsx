@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { ArrowLeft, Database, LayoutGrid, Pencil, Trash2 } from 'lucide-react';
+import { ArrowLeft, Database, Folder, LayoutGrid, Pencil, Star, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { SqlWorkbench } from '@/components/queries/SqlWorkbench';
@@ -18,15 +18,17 @@ import { AppLayout } from '@/layouts/AppLayout';
 import { CONNECTION_ROUTES, getDriverMeta } from '@/lib/connections';
 import { DASHBOARD_ROUTES } from '@/lib/dashboards';
 import { QUERY_ROUTES } from '@/lib/queries';
+import type { CollectionRecord } from '@/types/collections';
 import type { ConnectionRecord } from '@/types/connections';
 import type { QueryRecord } from '@/types/queries';
 
 interface ShowProps {
     query: QueryRecord;
     connections: ConnectionRecord[];
+    collections?: CollectionRecord[];
 }
 
-export default function Show({ query, connections }: ShowProps) {
+export default function Show({ query, connections, collections = [] }: ShowProps) {
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
 
@@ -64,11 +66,32 @@ export default function Show({ query, connections }: ShowProps) {
                                     </Badge>
                                 </Link>
                             )}
+                            {query.collection && (
+                                <Badge variant="secondary" className="gap-1.5">
+                                    <span
+                                        className="size-2 rounded-full"
+                                        style={{ backgroundColor: query.collection.color ?? undefined }}
+                                    />
+                                    <Folder className="size-3" />
+                                    {query.collection.name}
+                                </Badge>
+                            )}
                         </div>
                         {query.description && <p className="text-sm text-muted-foreground">{query.description}</p>}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                            variant="outline"
+                            onClick={() => router.put(QUERY_ROUTES.FAVORITE(query.id), {}, { preserveScroll: true })}
+                        >
+                            <Star
+                                className={
+                                    query.is_favorite ? 'fill-amber-400 text-amber-500' : 'text-muted-foreground'
+                                }
+                            />
+                            {query.is_favorite ? 'Favorited' : 'Favorite'}
+                        </Button>
                         <Button variant="outline" asChild>
                             <Link href={DASHBOARD_ROUTES.INDEX}>
                                 <LayoutGrid />
@@ -90,7 +113,7 @@ export default function Show({ query, connections }: ShowProps) {
                 <Separator />
             </div>
 
-            <SqlWorkbench mode="show" query={query} connections={connections} autoRun />
+            <SqlWorkbench mode="show" query={query} connections={connections} collections={collections} autoRun />
 
             <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
                 <DialogContent>

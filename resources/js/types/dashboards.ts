@@ -1,3 +1,4 @@
+import type { CollectionRecord } from '@/types/collections';
 import type { ParameterType, QueryExecutionResult, QueryRecord } from '@/types/queries';
 
 export type VisualizationType = 'table' | 'kpi' | 'bar' | 'line' | 'area' | 'pie';
@@ -14,6 +15,8 @@ export interface DashboardFilter {
 export interface CardVisualizationConfig {
     labelColumn?: string;
     valueColumn?: string;
+    valueColumns?: string[];
+    stacked?: boolean;
     valuePrefix?: string;
     valueSuffix?: string;
     colors?: string[];
@@ -37,13 +40,26 @@ export interface DashboardCardRecord {
 export interface DashboardRecord {
     id: number;
     user_id: number;
+    collection_id: number | null;
     name: string;
     description: string | null;
     filters?: DashboardFilter[] | null;
+    is_favorite: boolean;
     created_at: string;
     updated_at: string;
+    collection?: CollectionRecord;
     cards?: DashboardCardRecord[];
     cards_count?: number;
+}
+
+export interface MultiSeriesDescriptor {
+    dataKey: string;
+    name: string;
+}
+
+export interface MultiSeriesResult {
+    series: MultiSeriesDescriptor[];
+    data: Array<Record<string, string | number>>;
 }
 
 export interface BatchExecutionResponse {

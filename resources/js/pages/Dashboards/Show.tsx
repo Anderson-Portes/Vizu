@@ -4,15 +4,18 @@ import {
     ArrowLeft,
     Clock,
     FileCode2,
+    Folder,
     LayoutGrid,
     Loader2,
     Pencil,
     Plus,
+    Printer,
     RefreshCw,
     SlidersHorizontal,
+    Star,
     Trash2,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { type DragEvent, useCallback, useEffect, useState } from 'react';
 
 import { CardFormDialog } from '@/components/dashboards/CardFormDialog';
 import { DashboardFilterBar } from '@/components/dashboards/DashboardFilterBar';
@@ -34,7 +37,7 @@ import { Separator } from '@/components/ui/separator';
 import { AppLayout } from '@/layouts/AppLayout';
 import { DASHBOARD_ROUTES, buildInitialFilterValues, executeDashboard } from '@/lib/dashboards';
 import { QUERY_ROUTES } from '@/lib/queries';
-import type { BatchExecutionResponse, DashboardCardRecord, DashboardRecord } from '@/types/dashboards';
+import type { BatchExecutionResponse, CardColSpan, DashboardCardRecord, DashboardRecord } from '@/types/dashboards';
 import type { QueryRecord } from '@/types/queries';
 
 interface ShowProps {
@@ -60,6 +63,8 @@ export default function Show({ dashboard, savedQueries }: ShowProps) {
     const [deletingDashboardOpen, setDeletingDashboardOpen] = useState(false);
     const [deletingCard, setDeletingCard] = useState<DashboardCardRecord | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
+    const [draggedCardId, setDraggedCardId] = useState<number | null>(null);
+    const [dragOverCardId, setDragOverCardId] = useState<number | null>(null);
 
     const cardSignature = cards.map((card) => `${card.id}:${card.query_id}:${card.updated_at}`).join(',');
 
@@ -104,17 +109,19 @@ export default function Show({ dashboard, savedQueries }: ShowProps) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [dashboard.id, cardSignature, filtersSignature]);
 
-    function handleMoveCard(card: DashboardCardRecord, targetIndex: number) {
+    function handleMoveCard(card: DashboardCardRecord, targetIndex: number, nextColSpan?: CardColSpan) {
         router.put(
             DASHBOARD_ROUTES.CARDS_UPDATE(dashboard.id, card.id),
             {
                 query_id: card.query_id,
                 title: card.title,
                 visualization_type: card.visualization_type,
-                col_span: card.col_span,
+                col_span: nextColSpan ?? card.col_span,
                 position: targetIndex,
                 label_column: card.visualization_config.labelColumn ?? '',
                 value_column: card.visualization_config.valueColumn ?? '',
+                value_columns: card.visualization_config.valueColumns ?? [],
+                stacked: card.visualization_config.stacked ?? false,
                 value_prefix: card.visualization_config.valuePrefix ?? '',
                 value_suffix: card.visualization_config.valueSuffix ?? '',
                 colors: card.visualization_config.colors ?? [],
@@ -122,6 +129,24 @@ export default function Show({ dashboard, savedQueries }: ShowProps) {
             },
             { preserveScroll: true },
         );
+    }
+
+    function handleCardDrop(event: DragEvent<HTMLDivElement>, targetIndex: number) {
+        event.preventDefault();
+        setDragOverCardId(null);
+
+        if (draggedCardId === null) {
+            return;
+        }
+
+        const draggedCard = cards.find((c) => c.id === draggedCardId);
+        setDraggedCardId(null);
+
+        if (!draggedCard || draggedCard.position === targetIndex) {
+            return;
+        }
+
+        handleMoveCard(draggedCard, targetIndex);
     }
 
     function handleConfirmDeleteCard() {
@@ -152,7 +177,7 @@ export default function Show({ dashboard, savedQueries }: ShowProps) {
     return (
         <AppLayout title={dashboard.name} activeNav="dashboards">
             <div className="space-y-4">
-                <div>
+                <div className="print:hidden">
                     <Button variant="link" size="sm" className="h-auto p-0 text-muted-foreground" asChild>
                         <Link href={DASHBOARD_ROUTES.INDEX}>
                             <ArrowLeft />
@@ -165,11 +190,21 @@ export default function Show({ dashboard, savedQueries }: ShowProps) {
                     <div className="space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2.5">
                             <h1 className="text-2xl font-semibold tracking-tight">{dashboard.name}</h1>
+                            {dashboard.collection && (
+                                <Badge variant="secondary" className="gap-1.5">
+                                    <span
+                                        className="size-2 rounded-full"
+                                        style={{ backgroundColor: dashboard.collection.color ?? undefined }}
+                                    />
+                                    <Folder className="size-3" />
+                                    {dashboard.collection.name}
+                                </Badge>
+                            )}
                             <Badge variant="secondary">
                                 {cards.length} {cards.length === 1 ? 'widget' : 'widgets'}
                             </Badge>
                             {execution && cards.length > 0 && (
-                                <Badge variant="outline" className="gap-1">
+                                <Badge variant="outline" className="gap-1 print:hidden">
                                     <Clock className="size-3" />
                                     {execution.totalDurationMs} ms batch
                                 </Badge>
@@ -180,17 +215,37 @@ export default function Show({ dashboard, savedQueries }: ShowProps) {
                         )}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 print:hidden">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() =>
+                                router.put(DASHBOARD_ROUTES.FAVORITE(dashboard.id), {}, { preserveScroll: true })
+                            }
+                        >
+                            <Star
+                                className={
+                                    dashboard.is_favorite ? 'fill-amber-400 text-amber-500' : 'text-muted-foreground'
+                                }
+                            />
+                            {dashboard.is_favorite ? 'Favorited' : 'Favorite'}
+                        </Button>
                         {cards.length > 0 && (
-                            <Button
-                                type="button"
-                                variant="outline"
-                                disabled={isExecuting}
-                                onClick={() => void runAllWidgets()}
-                            >
-                                {isExecuting ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-                                Refresh All
-                            </Button>
+                            <>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    disabled={isExecuting}
+                                    onClick={() => void runAllWidgets()}
+                                >
+                                    {isExecuting ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+                                    Refresh All
+                                </Button>
+                                <Button type="button" variant="outline" onClick={() => window.print()}>
+                                    <Printer />
+                                    Export PDF
+                                </Button>
+                            </>
                         )}
                         <Button type="button" variant="outline" onClick={() => setFiltersDialogOpen(true)}>
                             <SlidersHorizontal />
@@ -292,6 +347,25 @@ export default function Show({ dashboard, savedQueries }: ShowProps) {
                             isExecuting={isExecuting}
                             canMoveBackward={index > 0}
                             canMoveForward={index < cards.length - 1}
+                            isDragging={draggedCardId === card.id}
+                            isDragOver={dragOverCardId === card.id && draggedCardId !== card.id}
+                            onDragStart={(event) => {
+                                setDraggedCardId(card.id);
+                                event.dataTransfer.effectAllowed = 'move';
+                            }}
+                            onDragOver={(event) => {
+                                event.preventDefault();
+                                event.dataTransfer.dropEffect = 'move';
+                                if (dragOverCardId !== card.id) {
+                                    setDragOverCardId(card.id);
+                                }
+                            }}
+                            onDrop={(event) => handleCardDrop(event, index)}
+                            onDragEnd={() => {
+                                setDraggedCardId(null);
+                                setDragOverCardId(null);
+                            }}
+                            onChangeColSpan={(nextColSpan) => handleMoveCard(card, index, nextColSpan)}
                             onMoveBackward={() => handleMoveCard(card, index - 1)}
                             onMoveForward={() => handleMoveCard(card, index + 1)}
                             onEdit={() => {

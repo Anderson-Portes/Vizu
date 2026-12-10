@@ -7,6 +7,8 @@ import type {
     ChartDataPoint,
     DashboardFilter,
     KpiMetric,
+    MultiSeriesDescriptor,
+    MultiSeriesResult,
     VisualizationType,
 } from '@/types/dashboards';
 import type { QueryCellValue, QueryExecutionResult, QueryRecord } from '@/types/queries';
@@ -64,6 +66,7 @@ export const DASHBOARD_ROUTES = {
     SHOW: (id: number) => `/dashboards/${id}`,
     EDIT: (id: number) => `/dashboards/${id}/edit`,
     UPDATE: (id: number) => `/dashboards/${id}`,
+    FAVORITE: (id: number) => `/dashboards/${id}/favorite`,
     DESTROY: (id: number) => `/dashboards/${id}`,
     FILTERS_UPDATE: (id: number) => `/dashboards/${id}/filters`,
     EXECUTE: (id: number) => `/dashboards/${id}/execute`,
@@ -195,6 +198,72 @@ export function resolveChartColumns(
     }
 
     return { labelIndex, valueIndex };
+}
+
+export function buildMultiSeriesData(
+    result: QueryExecutionResult,
+    config?: CardVisualizationConfig,
+): MultiSeriesResult {
+    if (result.columns.length === 0 || result.rows.length === 0) {
+        return { series: [], data: [] };
+    }
+
+    const firstRow = result.rows[0];
+    const requestedCols = (config?.valueColumns ?? []).map((name) => name.trim()).filter(Boolean);
+
+    const seriesIndices: number[] = [];
+    if (requestedCols.length > 0) {
+        for (const colName of requestedCols) {
+            const idx = result.columns.findIndex((c) => c.name.toLowerCase() === colName.toLowerCase());
+            if (idx >= 0 && !seriesIndices.includes(idx)) {
+                seriesIndices.push(idx);
+            }
+        }
+    }
+
+    if (seriesIndices.length === 0) {
+        const single = resolveChartColumns(result, config);
+        if (!single) {
+            return { series: [], data: [] };
+        }
+        seriesIndices.push(single.valueIndex);
+    }
+
+    let labelIndex = -1;
+    if (config?.labelColumn) {
+        const target = config.labelColumn.trim().toLowerCase();
+        labelIndex = result.columns.findIndex((c) => c.name.toLowerCase() === target);
+    }
+    if (labelIndex < 0) {
+        labelIndex = result.columns.findIndex((_, idx) => !seriesIndices.includes(idx));
+    }
+    if (labelIndex < 0) {
+        labelIndex = 0;
+    }
+
+    // Also include single value fallback when only 1 column is chosen
+    if (seriesIndices.length === 1 && firstRow.length === 0) {
+        return { series: [], data: [] };
+    }
+
+    const series: MultiSeriesDescriptor[] = seriesIndices.map((colIdx, sIdx) => ({
+        dataKey: `s${sIdx}`,
+        name: result.columns[colIdx]?.name ?? `series_${sIdx + 1}`,
+    }));
+
+    const data = result.rows.map((row) => {
+        const rawLabel = row[labelIndex] ?? null;
+        const point: Record<string, string | number> = {
+            label: rawLabel === null ? 'NULL' : formatCellValue(rawLabel),
+        };
+        seriesIndices.forEach((colIdx, sIdx) => {
+            point[`s${sIdx}`] = toNumericValue(row[colIdx] ?? null) ?? 0;
+        });
+
+        return point;
+    });
+
+    return { series, data };
 }
 
 export function buildChartSeries(result: QueryExecutionResult, config?: CardVisualizationConfig): ChartDataPoint[] {

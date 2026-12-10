@@ -6,6 +6,7 @@ import { ChartRenderer } from '@/components/dashboards/ChartRenderer';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
     Dialog,
     DialogContent,
@@ -53,6 +54,8 @@ interface CardFormState {
     col_span: string;
     label_column: string;
     value_column: string;
+    value_columns: string[];
+    stacked: boolean;
     value_prefix: string;
     value_suffix: string;
     colors: string[];
@@ -63,12 +66,20 @@ interface ChartColorsFieldProps {
     visualizationType: VisualizationType;
     colors: string[];
     seriesLabels: string[];
+    isMultiSeries?: boolean;
     error?: string;
     onChange: (nextColors: string[]) => void;
 }
 
-function ChartColorsField({ visualizationType, colors, seriesLabels, error, onChange }: ChartColorsFieldProps) {
-    const isMultiColor = visualizationType === 'bar' || visualizationType === 'pie';
+function ChartColorsField({
+    visualizationType,
+    colors,
+    seriesLabels,
+    isMultiSeries = false,
+    error,
+    onChange,
+}: ChartColorsFieldProps) {
+    const isMultiColor = visualizationType === 'bar' || visualizationType === 'pie' || isMultiSeries;
 
     function handleAddColor() {
         if (colors.length >= MAX_CHART_COLORS) {
@@ -269,6 +280,8 @@ function buildInitialState(
             col_span: String(editingCard.col_span),
             label_column: editingCard.visualization_config.labelColumn ?? '',
             value_column: editingCard.visualization_config.valueColumn ?? '',
+            value_columns: editingCard.visualization_config.valueColumns ?? [],
+            stacked: editingCard.visualization_config.stacked ?? false,
             value_prefix: editingCard.visualization_config.valuePrefix ?? '',
             value_suffix: editingCard.visualization_config.valueSuffix ?? '',
             colors: editingCard.visualization_config.colors ?? [],
@@ -285,6 +298,8 @@ function buildInitialState(
         col_span: '6',
         label_column: '',
         value_column: '',
+        value_columns: [],
+        stacked: false,
         value_prefix: '',
         value_suffix: '',
         colors: [],
@@ -394,8 +409,27 @@ export function CardFormDialog({
             title: shouldAutoTitle && matched ? matched.name : prev.title,
             label_column: '',
             value_column: '',
+            value_columns: [],
+            stacked: false,
             filter_mappings: {},
         }));
+    }
+
+    function handleToggleSeriesColumn(columnName: string) {
+        form.setData((prev) => {
+            const exists = prev.value_columns.includes(columnName);
+            const nextColumns = exists
+                ? prev.value_columns.filter((c) => c !== columnName)
+                : prev.value_columns.length < 8
+                  ? [...prev.value_columns, columnName]
+                  : prev.value_columns;
+
+            return {
+                ...prev,
+                value_columns: nextColumns,
+                value_column: nextColumns[0] ?? prev.value_column,
+            };
+        });
     }
 
     function handleMappingChange(paramName: string, nextSelection: string) {
@@ -424,6 +458,8 @@ export function CardFormDialog({
             col_span: Number(data.col_span) as CardColSpan,
             label_column: data.label_column,
             value_column: data.value_column,
+            value_columns: data.value_columns,
+            stacked: data.stacked,
             value_prefix: data.value_prefix,
             value_suffix: data.value_suffix,
             colors: data.colors,
@@ -447,6 +483,10 @@ export function CardFormDialog({
 
     const isKpi = form.data.visualization_type === 'kpi';
     const isChart = form.data.visualization_type !== 'kpi' && form.data.visualization_type !== 'table';
+    const supportsMultiSeries =
+        form.data.visualization_type === 'bar' ||
+        form.data.visualization_type === 'line' ||
+        form.data.visualization_type === 'area';
     const availableColumns = previewResult?.ok ? previewResult.columns : [];
     const vizMeta = getVisualizationMeta(form.data.visualization_type);
 
@@ -544,23 +584,67 @@ export function CardFormDialog({
                             </div>
 
                             {isChart && (
-                                <div className="grid gap-4 sm:grid-cols-2">
-                                    <ColumnSelectorField
-                                        id="card-label-col"
-                                        label="Label Column"
-                                        value={form.data.label_column}
-                                        placeholder="Auto-detect"
-                                        columns={availableColumns}
-                                        onChange={(val) => form.setData('label_column', val)}
-                                    />
-                                    <ColumnSelectorField
-                                        id="card-value-col"
-                                        label="Value Column"
-                                        value={form.data.value_column}
-                                        placeholder="Auto-detect numeric"
-                                        columns={availableColumns}
-                                        onChange={(val) => form.setData('value_column', val)}
-                                    />
+                                <div className="space-y-3">
+                                    <div className="grid gap-4 sm:grid-cols-2">
+                                        <ColumnSelectorField
+                                            id="card-label-col"
+                                            label="Label Column"
+                                            value={form.data.label_column}
+                                            placeholder="Auto-detect"
+                                            columns={availableColumns}
+                                            onChange={(val) => form.setData('label_column', val)}
+                                        />
+                                        <ColumnSelectorField
+                                            id="card-value-col"
+                                            label="Primary Value Column"
+                                            value={form.data.value_column}
+                                            placeholder="Auto-detect numeric"
+                                            columns={availableColumns}
+                                            onChange={(val) => form.setData('value_column', val)}
+                                        />
+                                    </div>
+
+                                    {supportsMultiSeries && availableColumns.length > 0 && (
+                                        <div className="space-y-2 rounded-md border bg-muted/25 p-3">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <span className="text-xs font-medium">
+                                                    Additional Series (optional)
+                                                </span>
+                                                {(form.data.visualization_type === 'bar' ||
+                                                    form.data.visualization_type === 'area') && (
+                                                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs">
+                                                        <Checkbox
+                                                            checked={form.data.stacked}
+                                                            onCheckedChange={(checked) =>
+                                                                form.setData('stacked', checked === true)
+                                                            }
+                                                        />
+                                                        Stacked
+                                                    </label>
+                                                )}
+                                            </div>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {availableColumns
+                                                    .filter((col) => col.name !== form.data.label_column)
+                                                    .map((col) => {
+                                                        const active = form.data.value_columns.includes(col.name);
+
+                                                        return (
+                                                            <Button
+                                                                key={col.name}
+                                                                type="button"
+                                                                variant={active ? 'default' : 'outline'}
+                                                                size="sm"
+                                                                className="h-7 px-2 text-xs"
+                                                                onClick={() => handleToggleSeriesColumn(col.name)}
+                                                            >
+                                                                {col.name}
+                                                            </Button>
+                                                        );
+                                                    })}
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
                             )}
 
@@ -601,13 +685,16 @@ export function CardFormDialog({
                                 <ChartColorsField
                                     visualizationType={form.data.visualization_type}
                                     colors={form.data.colors}
+                                    isMultiSeries={supportsMultiSeries && form.data.value_columns.length > 1}
                                     seriesLabels={
-                                        previewResult?.ok
-                                            ? buildChartSeries(previewResult, {
-                                                  labelColumn: form.data.label_column,
-                                                  valueColumn: form.data.value_column,
-                                              }).map((point) => point.label)
-                                            : []
+                                        supportsMultiSeries && form.data.value_columns.length > 1
+                                            ? form.data.value_columns
+                                            : previewResult?.ok
+                                              ? buildChartSeries(previewResult, {
+                                                    labelColumn: form.data.label_column,
+                                                    valueColumn: form.data.value_column,
+                                                }).map((point) => point.label)
+                                              : []
                                     }
                                     error={form.errors.colors}
                                     onChange={(nextColors) => form.setData('colors', nextColors)}
@@ -710,6 +797,8 @@ export function CardFormDialog({
                                         config={{
                                             labelColumn: form.data.label_column,
                                             valueColumn: form.data.value_column,
+                                            valueColumns: form.data.value_columns,
+                                            stacked: form.data.stacked,
                                             valuePrefix: form.data.value_prefix,
                                             valueSuffix: form.data.value_suffix,
                                             colors: form.data.colors,

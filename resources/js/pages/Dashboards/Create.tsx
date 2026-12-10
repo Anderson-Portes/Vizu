@@ -6,20 +6,30 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { AppLayout } from '@/layouts/AppLayout';
 import { DASHBOARD_ROUTES } from '@/lib/dashboards';
+import type { CollectionRecord } from '@/types/collections';
+
+const NO_COLLECTION_VALUE = '__none__';
+
+interface CreateProps {
+    collections?: CollectionRecord[];
+}
 
 interface DashboardFormValues {
     name: string;
     description: string;
+    collection_id: string;
 }
 
-export default function Create() {
+export default function Create({ collections = [] }: CreateProps) {
     const form = useForm<DashboardFormValues>({
         name: '',
         description: '',
+        collection_id: '',
     });
 
     function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -28,6 +38,7 @@ export default function Create() {
         form.transform((data) => ({
             name: data.name,
             description: data.description.trim() || null,
+            collection_id: data.collection_id ? Number(data.collection_id) : null,
         }));
 
         form.post(DASHBOARD_ROUTES.STORE);
@@ -71,6 +82,28 @@ export default function Create() {
                                 required
                             />
                             {form.errors.name && <p className="text-xs text-destructive">{form.errors.name}</p>}
+                        </div>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="dashboard-collection">Collection (optional)</Label>
+                            <Select
+                                value={form.data.collection_id || NO_COLLECTION_VALUE}
+                                onValueChange={(val) =>
+                                    form.setData('collection_id', val === NO_COLLECTION_VALUE ? '' : val)
+                                }
+                            >
+                                <SelectTrigger id="dashboard-collection">
+                                    <SelectValue placeholder="Uncategorized" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value={NO_COLLECTION_VALUE}>Uncategorized</SelectItem>
+                                    {collections.map((item) => (
+                                        <SelectItem key={item.id} value={String(item.id)}>
+                                            {item.name}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                         </div>
 
                         <div className="space-y-2">

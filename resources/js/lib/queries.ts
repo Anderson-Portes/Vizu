@@ -28,7 +28,10 @@ export const QUERY_ROUTES = {
     SHOW: (id: number) => `/queries/${id}`,
     EDIT: (id: number) => `/queries/${id}/edit`,
     UPDATE: (id: number) => `/queries/${id}`,
+    FAVORITE: (id: number) => `/queries/${id}/favorite`,
     DESTROY: (id: number) => `/queries/${id}`,
+    CREATE_WITH_SQL: (connectionId: number, sql: string) =>
+        `/queries/create?connection_id=${connectionId}&sql=${encodeURIComponent(sql)}`,
     CREATE_FOR_CONNECTION: (connectionId: number) => `/queries/create?connection_id=${connectionId}`,
     CREATE_FOR_TABLE: (connectionId: number, table: string) =>
         `/queries/create?connection_id=${connectionId}&table=${encodeURIComponent(table)}`,

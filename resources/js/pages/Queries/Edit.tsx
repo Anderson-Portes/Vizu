@@ -6,15 +6,17 @@ import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { AppLayout } from '@/layouts/AppLayout';
 import { QUERY_ROUTES } from '@/lib/queries';
+import type { CollectionRecord } from '@/types/collections';
 import type { ConnectionRecord } from '@/types/connections';
 import type { QueryRecord } from '@/types/queries';
 
 interface EditProps {
     query: QueryRecord;
     connections: ConnectionRecord[];
+    collections?: CollectionRecord[];
 }
 
-export default function Edit({ query, connections }: EditProps) {
+export default function Edit({ query, connections, collections = [] }: EditProps) {
     return (
         <AppLayout title={`Edit ${query.name}`} activeNav="queries">
             <div className="space-y-4">
@@ -36,7 +38,7 @@ export default function Edit({ query, connections }: EditProps) {
                 <Separator />
             </div>
 
-            <SqlWorkbench mode="edit" query={query} connections={connections} />
+            <SqlWorkbench mode="edit" query={query} connections={connections} collections={collections} />
         </AppLayout>
     );
 }
