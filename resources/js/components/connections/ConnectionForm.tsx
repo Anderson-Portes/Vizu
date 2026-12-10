@@ -1,5 +1,5 @@
 import { Link, useForm } from '@inertiajs/react';
-import { AlertCircle, CheckCircle2, Loader2, PlugZap } from 'lucide-react';
+import { AlertCircle, CheckCircle2, FileSpreadsheet, Loader2, PlugZap } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -22,6 +22,7 @@ interface ConnectionFormData {
     password: string;
     clear_password: boolean;
     ssl_mode: string;
+    data_file: File | null;
 }
 
 interface ConnectionFormProps {
@@ -44,6 +45,7 @@ export function ConnectionForm({ mode, connection, hasPassword = false }: Connec
         password: '',
         clear_password: false,
         ssl_mode: connection?.ssl_mode ?? 'disable',
+        data_file: null,
     });
 
     const [isProbing, setIsProbing] = useState(false);
@@ -64,6 +66,7 @@ export function ConnectionForm({ mode, connection, hasPassword = false }: Connec
             username: nextMeta.requiresNetwork ? prev.username : '',
             password: nextMeta.requiresNetwork ? prev.password : '',
             clear_password: false,
+            data_file: nextMeta.isFile ? prev.data_file : null,
         }));
     }
 
@@ -91,11 +94,12 @@ export function ConnectionForm({ mode, connection, hasPassword = false }: Connec
             driver: data.driver,
             host: driverMeta.requiresNetwork ? data.host || null : null,
             port: parseNullablePort(data.port),
-            database_name: data.database_name,
+            database_name: driverMeta.isFile ? data.database_name || 'uploaded' : data.database_name,
             username: driverMeta.requiresNetwork ? data.username || null : null,
             password: driverMeta.requiresNetwork && data.password !== '' ? data.password : null,
             clear_password: mode === 'edit' ? data.clear_password : false,
             ssl_mode: driverMeta.requiresNetwork ? data.ssl_mode || null : null,
+            data_file: driverMeta.isFile && mode === 'create' ? data.data_file : null,
         }));
 
         if (mode === 'edit') {
@@ -104,7 +108,9 @@ export function ConnectionForm({ mode, connection, hasPassword = false }: Connec
             return;
         }
 
-        form.post(submitUrl);
+        form.post(submitUrl, {
+            forceFormData: driverMeta.isFile,
+        });
     }
 
     async function handleProbe() {
@@ -178,12 +184,23 @@ export function ConnectionForm({ mode, connection, hasPassword = false }: Connec
 
                         <div className="space-y-2">
                             <Label htmlFor="driver">Database engine</Label>
-                            <Select value={form.data.driver} onValueChange={handleDriverChange}>
+                            <Select
+                                value={form.data.driver}
+                                onValueChange={handleDriverChange}
+                                disabled={
+                                    mode === 'edit' && Boolean(connection && getDriverMeta(connection.driver).isFile)
+                                }
+                            >
                                 <SelectTrigger id="driver" className="w-full">
                                     <SelectValue placeholder="Select driver" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {DRIVER_OPTIONS.map((option) => (
+                                    {DRIVER_OPTIONS.filter(
+                                        (option) =>
+                                            mode === 'create' ||
+                                            !connection ||
+                                            getDriverMeta(connection.driver).isFile === option.isFile,
+                                    ).map((option) => (
                                         <SelectItem key={option.value} value={option.value}>
                                             {option.label}
                                         </SelectItem>
@@ -228,49 +245,96 @@ export function ConnectionForm({ mode, connection, hasPassword = false }: Connec
                         </div>
                     )}
 
-                    <div className="grid gap-4 sm:grid-cols-2">
+                    {driverMeta.isFile ? (
                         <div className="space-y-2">
-                            <Label htmlFor="database_name">
-                                {driverMeta.requiresNetwork ? 'Database name' : 'SQLite file path or :memory:'}
+                            <Label htmlFor="data_file">
+                                {mode === 'create' ? 'Upload data file (max 20 MB)' : 'Current source file'}
                             </Label>
-                            <Input
-                                id="database_name"
-                                name="database_name"
-                                value={form.data.database_name}
-                                onChange={(event) => form.setData('database_name', event.target.value)}
-                                placeholder={driverMeta.defaultDatabasePlaceholder}
-                                required
-                                aria-invalid={Boolean(form.errors.database_name)}
-                            />
-                            {form.errors.database_name && (
-                                <p className="text-xs text-destructive">{form.errors.database_name}</p>
+                            {mode === 'create' ? (
+                                <>
+                                    <Input
+                                        id="data_file"
+                                        name="data_file"
+                                        type="file"
+                                        accept={driverMeta.acceptedExtensions}
+                                        onChange={(event) => {
+                                            const picked = event.target.files?.[0] ?? null;
+                                            form.setData((prev) => ({
+                                                ...prev,
+                                                data_file: picked,
+                                                name:
+                                                    prev.name.trim() || !picked
+                                                        ? prev.name
+                                                        : picked.name.replace(/\.[^.]+$/, ''),
+                                            }));
+                                        }}
+                                        required
+                                    />
+                                    <p className="text-xs text-muted-foreground">
+                                        {driverMeta.value === 'excel'
+                                            ? 'Each sheet in the .xlsx workbook becomes a queryable SQL table.'
+                                            : driverMeta.value === 'csv'
+                                              ? 'Supports comma (,) or semicolon (;) delimiters with automatic numeric detection.'
+                                              : 'Supports JSON arrays of objects ([{...}]) and NDJSON line-delimited records.'}
+                                    </p>
+                                    {form.errors.data_file && (
+                                        <p className="text-xs text-destructive">{form.errors.data_file}</p>
+                                    )}
+                                </>
+                            ) : (
+                                <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm">
+                                    <FileSpreadsheet className="size-4 text-muted-foreground" />
+                                    <span className="font-mono text-xs">
+                                        {connection?.source_filename || connection?.database_name}
+                                    </span>
+                                </div>
                             )}
                         </div>
-
-                        {driverMeta.requiresNetwork && (
+                    ) : (
+                        <div className="grid gap-4 sm:grid-cols-2">
                             <div className="space-y-2">
-                                <Label htmlFor="ssl_mode">SSL / TLS mode</Label>
-                                <Select
-                                    value={form.data.ssl_mode}
-                                    onValueChange={(value) => form.setData('ssl_mode', value)}
-                                >
-                                    <SelectTrigger id="ssl_mode" className="w-full">
-                                        <SelectValue placeholder="Select SSL mode" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {SSL_MODE_OPTIONS.map((option) => (
-                                            <SelectItem key={option.value} value={option.value}>
-                                                {option.label}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                                {form.errors.ssl_mode && (
-                                    <p className="text-xs text-destructive">{form.errors.ssl_mode}</p>
+                                <Label htmlFor="database_name">
+                                    {driverMeta.requiresNetwork ? 'Database name' : 'SQLite file path or :memory:'}
+                                </Label>
+                                <Input
+                                    id="database_name"
+                                    name="database_name"
+                                    value={form.data.database_name}
+                                    onChange={(event) => form.setData('database_name', event.target.value)}
+                                    placeholder={driverMeta.defaultDatabasePlaceholder}
+                                    required
+                                    aria-invalid={Boolean(form.errors.database_name)}
+                                />
+                                {form.errors.database_name && (
+                                    <p className="text-xs text-destructive">{form.errors.database_name}</p>
                                 )}
                             </div>
-                        )}
-                    </div>
+
+                            {driverMeta.requiresNetwork && (
+                                <div className="space-y-2">
+                                    <Label htmlFor="ssl_mode">SSL / TLS mode</Label>
+                                    <Select
+                                        value={form.data.ssl_mode}
+                                        onValueChange={(value) => form.setData('ssl_mode', value)}
+                                    >
+                                        <SelectTrigger id="ssl_mode" className="w-full">
+                                            <SelectValue placeholder="Select SSL mode" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {SSL_MODE_OPTIONS.map((option) => (
+                                                <SelectItem key={option.value} value={option.value}>
+                                                    {option.label}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    {form.errors.ssl_mode && (
+                                        <p className="text-xs text-destructive">{form.errors.ssl_mode}</p>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     {driverMeta.requiresNetwork && (
                         <div className="grid gap-4 sm:grid-cols-2">
@@ -338,10 +402,18 @@ export function ConnectionForm({ mode, connection, hasPassword = false }: Connec
                 </CardContent>
 
                 <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t pt-6">
-                    <Button type="button" variant="outline" onClick={handleProbe} disabled={isProbing}>
-                        {isProbing ? <Loader2 className="animate-spin" /> : <PlugZap />}
-                        {isProbing ? 'Testing...' : 'Test connection'}
-                    </Button>
+                    {!driverMeta.isFile ? (
+                        <Button type="button" variant="outline" onClick={handleProbe} disabled={isProbing}>
+                            {isProbing ? <Loader2 className="animate-spin" /> : <PlugZap />}
+                            {isProbing ? 'Testing...' : 'Test connection'}
+                        </Button>
+                    ) : (
+                        <span className="text-xs text-muted-foreground">
+                            {mode === 'create'
+                                ? 'File will be parsed and indexed automatically on upload.'
+                                : 'Managed file source ready for SQL queries and dashboards.'}
+                        </span>
+                    )}
 
                     <div className="flex items-center gap-2">
                         <Button type="button" variant="ghost" asChild>

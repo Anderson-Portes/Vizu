@@ -10,6 +10,7 @@ export const CONNECTION_ROUTES = {
     UPDATE: (id: number) => `/connections/${id}`,
     DESTROY: (id: number) => `/connections/${id}`,
     TEST: (id: number) => `/connections/${id}/test`,
+    FILE: (id: number) => `/connections/${id}/file`,
 } as const;
 
 export interface DriverMeta {
@@ -17,6 +18,8 @@ export interface DriverMeta {
     label: string;
     defaultPort: number | null;
     requiresNetwork: boolean;
+    isFile: boolean;
+    acceptedExtensions: string;
     defaultDatabasePlaceholder: string;
     defaultUsernamePlaceholder: string;
 }
@@ -27,6 +30,8 @@ export const DRIVER_META_MAP: Record<ConnectionDriver, DriverMeta> = {
         label: 'PostgreSQL',
         defaultPort: 5432,
         requiresNetwork: true,
+        isFile: false,
+        acceptedExtensions: '',
         defaultDatabasePlaceholder: 'analytics',
         defaultUsernamePlaceholder: 'postgres',
     },
@@ -35,6 +40,8 @@ export const DRIVER_META_MAP: Record<ConnectionDriver, DriverMeta> = {
         label: 'MySQL',
         defaultPort: 3306,
         requiresNetwork: true,
+        isFile: false,
+        acceptedExtensions: '',
         defaultDatabasePlaceholder: 'analytics',
         defaultUsernamePlaceholder: 'root',
     },
@@ -43,6 +50,8 @@ export const DRIVER_META_MAP: Record<ConnectionDriver, DriverMeta> = {
         label: 'MariaDB',
         defaultPort: 3306,
         requiresNetwork: true,
+        isFile: false,
+        acceptedExtensions: '',
         defaultDatabasePlaceholder: 'analytics',
         defaultUsernamePlaceholder: 'root',
     },
@@ -51,7 +60,39 @@ export const DRIVER_META_MAP: Record<ConnectionDriver, DriverMeta> = {
         label: 'SQLite',
         defaultPort: null,
         requiresNetwork: false,
+        isFile: false,
+        acceptedExtensions: '',
         defaultDatabasePlaceholder: 'storage/sample.sqlite',
+        defaultUsernamePlaceholder: '',
+    },
+    csv: {
+        value: 'csv',
+        label: 'CSV File (.csv)',
+        defaultPort: null,
+        requiresNetwork: false,
+        isFile: true,
+        acceptedExtensions: '.csv,.txt,text/csv',
+        defaultDatabasePlaceholder: '',
+        defaultUsernamePlaceholder: '',
+    },
+    excel: {
+        value: 'excel',
+        label: 'Excel Spreadsheet (.xlsx)',
+        defaultPort: null,
+        requiresNetwork: false,
+        isFile: true,
+        acceptedExtensions: '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        defaultDatabasePlaceholder: '',
+        defaultUsernamePlaceholder: '',
+    },
+    json: {
+        value: 'json',
+        label: 'JSON / NDJSON (.json)',
+        defaultPort: null,
+        requiresNetwork: false,
+        isFile: true,
+        acceptedExtensions: '.json,.ndjson,.jsonl,application/json',
+        defaultDatabasePlaceholder: '',
         defaultUsernamePlaceholder: '',
     },
 };
@@ -61,6 +102,9 @@ export const DRIVER_OPTIONS: DriverMeta[] = [
     DRIVER_META_MAP.mysql,
     DRIVER_META_MAP.mariadb,
     DRIVER_META_MAP.sqlite,
+    DRIVER_META_MAP.csv,
+    DRIVER_META_MAP.excel,
+    DRIVER_META_MAP.json,
 ];
 
 export const SSL_MODE_OPTIONS = [
@@ -93,9 +137,12 @@ export function getTestStatusMeta(status: string | null): TestStatusMeta {
 }
 
 export function formatConnectionTarget(
-    connection: Pick<ConnectionRecord, 'driver' | 'host' | 'port' | 'database_name'>,
+    connection: Pick<ConnectionRecord, 'driver' | 'host' | 'port' | 'database_name' | 'source_filename'>,
 ): string {
     const meta = getDriverMeta(connection.driver);
+    if (meta.isFile) {
+        return connection.source_filename || connection.database_name;
+    }
     if (!meta.requiresNetwork) {
         return connection.database_name;
     }

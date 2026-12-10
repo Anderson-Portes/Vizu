@@ -1,10 +1,13 @@
 import { Link } from '@inertiajs/react';
-import { ArrowLeft, Database, Plus } from 'lucide-react';
+import { ArrowLeft, Blocks, Code2, Database, Plus } from 'lucide-react';
+import { useState } from 'react';
 
 import { SqlWorkbench } from '@/components/queries/SqlWorkbench';
+import { VisualQueryBuilder } from '@/components/queries/VisualQueryBuilder';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AppLayout } from '@/layouts/AppLayout';
 import { CONNECTION_ROUTES } from '@/lib/connections';
 import { QUERY_ROUTES } from '@/lib/queries';
@@ -17,6 +20,29 @@ interface CreateProps {
 }
 
 export default function Create({ connections, initialConnectionId, initialSql }: CreateProps) {
+    const [activeTab, setActiveTab] = useState<'sql' | 'visual'>('sql');
+    const [editorSeed, setEditorSeed] = useState<{
+        key: number;
+        connectionId: number | null;
+        sql: string;
+        autoRun: boolean;
+    }>({
+        key: 0,
+        connectionId: initialConnectionId,
+        sql: initialSql,
+        autoRun: false,
+    });
+
+    function handleOpenFromVisualBuilder(connectionId: number, sql: string) {
+        setEditorSeed((prev) => ({
+            key: prev.key + 1,
+            connectionId,
+            sql,
+            autoRun: true,
+        }));
+        setActiveTab('sql');
+    }
+
     return (
         <AppLayout title="SQL Editor" activeNav="queries">
             <div className="space-y-4">
@@ -32,8 +58,8 @@ export default function Create({ connections, initialConnectionId, initialSql }:
                 <div>
                     <h1 className="text-2xl font-semibold tracking-tight">SQL Workbench</h1>
                     <p className="mt-1 text-sm text-muted-foreground">
-                        Select a connected database, write a read-only SQL query, inspect results, and save it for
-                        dashboards.
+                        Write SQL directly or assemble queries visually from any connected database, CSV, Excel, or JSON
+                        source.
                     </p>
                 </div>
                 <Separator />
@@ -47,7 +73,7 @@ export default function Create({ connections, initialConnectionId, initialSql }:
                         </div>
                         <CardTitle>No database connections available</CardTitle>
                         <CardDescription className="max-w-md">
-                            Create a PostgreSQL, MySQL, MariaDB, or SQLite connection before running SQL queries.
+                            Create a PostgreSQL, MySQL, MariaDB, SQLite, CSV, Excel, or JSON connection before querying.
                         </CardDescription>
                         <div className="pt-4">
                             <Button asChild>
@@ -60,12 +86,37 @@ export default function Create({ connections, initialConnectionId, initialSql }:
                     </CardHeader>
                 </Card>
             ) : (
-                <SqlWorkbench
-                    mode="create"
-                    connections={connections}
-                    initialConnectionId={initialConnectionId}
-                    initialSql={initialSql}
-                />
+                <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as 'sql' | 'visual')}>
+                    <TabsList>
+                        <TabsTrigger value="sql">
+                            <Code2 className="size-3.5" />
+                            SQL Editor
+                        </TabsTrigger>
+                        <TabsTrigger value="visual">
+                            <Blocks className="size-3.5" />
+                            Visual Builder
+                        </TabsTrigger>
+                    </TabsList>
+
+                    <TabsContent value="sql" className="pt-4">
+                        <SqlWorkbench
+                            key={editorSeed.key}
+                            mode="create"
+                            connections={connections}
+                            initialConnectionId={editorSeed.connectionId}
+                            initialSql={editorSeed.sql}
+                            autoRun={editorSeed.autoRun}
+                        />
+                    </TabsContent>
+
+                    <TabsContent value="visual" className="pt-4">
+                        <VisualQueryBuilder
+                            connections={connections}
+                            initialConnectionId={editorSeed.connectionId}
+                            onOpenInSqlEditor={handleOpenFromVisualBuilder}
+                        />
+                    </TabsContent>
+                </Tabs>
             )}
         </AppLayout>
     );

@@ -1,4 +1,4 @@
-export type ConnectionDriver = 'postgres' | 'mysql' | 'mariadb' | 'sqlite';
+export type ConnectionDriver = 'postgres' | 'mysql' | 'mariadb' | 'sqlite' | 'csv' | 'excel' | 'json';
 
 export interface ConnectionRecord {
     id: number;
@@ -8,6 +8,7 @@ export interface ConnectionRecord {
     host: string | null;
     port: number | null;
     database_name: string;
+    source_filename: string | null;
     username: string | null;
     ssl_mode: string | null;
     last_tested_at: string | null;
