@@ -35,8 +35,9 @@ interface DashboardWidgetCardProps {
     card: DashboardCardRecord;
     result?: QueryExecutionResult;
     isExecuting: boolean;
-    canMoveBackward: boolean;
-    canMoveForward: boolean;
+    readOnly?: boolean;
+    canMoveBackward?: boolean;
+    canMoveForward?: boolean;
     isDragging?: boolean;
     isDragOver?: boolean;
     onDragStart?: (event: DragEvent<HTMLDivElement>) => void;
@@ -44,18 +45,19 @@ interface DashboardWidgetCardProps {
     onDrop?: (event: DragEvent<HTMLDivElement>) => void;
     onDragEnd?: () => void;
     onChangeColSpan?: (nextColSpan: CardColSpan) => void;
-    onMoveBackward: () => void;
-    onMoveForward: () => void;
-    onEdit: () => void;
-    onDelete: () => void;
+    onMoveBackward?: () => void;
+    onMoveForward?: () => void;
+    onEdit?: () => void;
+    onDelete?: () => void;
 }
 
 export function DashboardWidgetCard({
     card,
     result,
     isExecuting,
-    canMoveBackward,
-    canMoveForward,
+    readOnly = false,
+    canMoveBackward = false,
+    canMoveForward = false,
     isDragging = false,
     isDragOver = false,
     onDragStart,
@@ -78,11 +80,11 @@ export function DashboardWidgetCard({
 
     return (
         <Card
-            draggable
-            onDragStart={onDragStart}
-            onDragOver={onDragOver}
-            onDrop={onDrop}
-            onDragEnd={onDragEnd}
+            draggable={!readOnly}
+            onDragStart={readOnly ? undefined : onDragStart}
+            onDragOver={readOnly ? undefined : onDragOver}
+            onDrop={readOnly ? undefined : onDrop}
+            onDragEnd={readOnly ? undefined : onDragEnd}
             className={`${getColSpanClass(card.col_span)} break-inside-avoid transition-all ${
                 isDragging ? 'opacity-50' : ''
             } ${isDragOver ? 'ring-2 ring-primary ring-offset-2' : ''}`}
@@ -90,10 +92,12 @@ export function DashboardWidgetCard({
             <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0 pb-3">
                 <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                        <GripVertical
-                            className="size-4 shrink-0 cursor-grab text-muted-foreground print:hidden"
-                            aria-hidden="true"
-                        />
+                        {!readOnly && (
+                            <GripVertical
+                                className="size-4 shrink-0 cursor-grab text-muted-foreground print:hidden"
+                                aria-hidden="true"
+                            />
+                        )}
                         <CardTitle className="truncate text-base">{card.title}</CardTitle>
                         <Badge variant="outline" className="text-[11px]">
                             {vizMeta.label}
@@ -101,13 +105,17 @@ export function DashboardWidgetCard({
                     </div>
                     {card.query && (
                         <CardDescription className="truncate text-xs">
-                            <Link
-                                href={QUERY_ROUTES.SHOW(card.query.id)}
-                                className="inline-flex items-center gap-1 hover:underline"
-                            >
+                            {readOnly ? (
                                 <span>{card.query.name}</span>
-                                <ExternalLink className="size-3 print:hidden" />
-                            </Link>
+                            ) : (
+                                <Link
+                                    href={QUERY_ROUTES.SHOW(card.query.id)}
+                                    className="inline-flex items-center gap-1 hover:underline"
+                                >
+                                    <span>{card.query.name}</span>
+                                    <ExternalLink className="size-3 print:hidden" />
+                                </Link>
+                            )}
                             {result?.ok && (
                                 <span className="ml-2 text-muted-foreground">
                                     · {result.rowCount} rows · {result.durationMs} ms
@@ -118,7 +126,7 @@ export function DashboardWidgetCard({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1 print:hidden">
-                    {onChangeColSpan && (
+                    {!readOnly && onChangeColSpan && (
                         <Select
                             value={String(card.col_span)}
                             onValueChange={(value) => onChangeColSpan(Number(value) as CardColSpan)}
@@ -149,36 +157,44 @@ export function DashboardWidgetCard({
                             <span className="sr-only">Export chart as PNG</span>
                         </Button>
                     )}
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        title="Move widget backward"
-                        disabled={!canMoveBackward}
-                        onClick={onMoveBackward}
-                    >
-                        <ArrowLeft />
-                        <span className="sr-only">Move widget backward</span>
-                    </Button>
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        title="Move widget forward"
-                        disabled={!canMoveForward}
-                        onClick={onMoveForward}
-                    >
-                        <ArrowRight />
-                        <span className="sr-only">Move widget forward</span>
-                    </Button>
-                    <Button type="button" variant="ghost" size="icon-sm" title="Configure widget" onClick={onEdit}>
-                        <Pencil />
-                        <span className="sr-only">Configure widget</span>
-                    </Button>
-                    <Button type="button" variant="ghost" size="icon-sm" title="Remove widget" onClick={onDelete}>
-                        <Trash2 className="text-destructive" />
-                        <span className="sr-only">Remove widget</span>
-                    </Button>
+                    {!readOnly && onMoveBackward && (
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            title="Move widget backward"
+                            disabled={!canMoveBackward}
+                            onClick={onMoveBackward}
+                        >
+                            <ArrowLeft />
+                            <span className="sr-only">Move widget backward</span>
+                        </Button>
+                    )}
+                    {!readOnly && onMoveForward && (
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            title="Move widget forward"
+                            disabled={!canMoveForward}
+                            onClick={onMoveForward}
+                        >
+                            <ArrowRight />
+                            <span className="sr-only">Move widget forward</span>
+                        </Button>
+                    )}
+                    {!readOnly && onEdit && (
+                        <Button type="button" variant="ghost" size="icon-sm" title="Configure widget" onClick={onEdit}>
+                            <Pencil />
+                            <span className="sr-only">Configure widget</span>
+                        </Button>
+                    )}
+                    {!readOnly && onDelete && (
+                        <Button type="button" variant="ghost" size="icon-sm" title="Remove widget" onClick={onDelete}>
+                            <Trash2 className="text-destructive" />
+                            <span className="sr-only">Remove widget</span>
+                        </Button>
+                    )}
                 </div>
             </CardHeader>
 

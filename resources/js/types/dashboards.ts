@@ -5,6 +5,25 @@ export type VisualizationType = 'table' | 'kpi' | 'bar' | 'line' | 'area' | 'pie
 
 export type CardColSpan = 4 | 6 | 8 | 12;
 
+export type ScheduleFrequency = 'hourly' | 'daily' | 'weekly';
+
+export interface DashboardScheduleRecord {
+    id: number;
+    dashboard_id: number;
+    user_id: number;
+    name: string;
+    recipient_email: string;
+    frequency: ScheduleFrequency;
+    run_at_hour: number;
+    day_of_week: number;
+    is_active: boolean;
+    last_run_at: string | null;
+    next_run_at: string | null;
+    last_error: string | null;
+    created_at: string;
+    updated_at: string;
+}
+
 export interface DashboardFilter {
     key: string;
     label: string;
@@ -45,10 +64,14 @@ export interface DashboardRecord {
     description: string | null;
     filters?: DashboardFilter[] | null;
     is_favorite: boolean;
+    share_token: string | null;
+    cache_ttl_seconds: number;
+    auto_refresh_seconds: number;
     created_at: string;
     updated_at: string;
     collection?: CollectionRecord;
     cards?: DashboardCardRecord[];
+    schedules?: DashboardScheduleRecord[];
     cards_count?: number;
 }
 
@@ -65,6 +88,7 @@ export interface MultiSeriesResult {
 export interface BatchExecutionResponse {
     results: Record<string, QueryExecutionResult>;
     totalDurationMs: number;
+    cached?: boolean;
 }
 
 export interface ChartDataPoint {

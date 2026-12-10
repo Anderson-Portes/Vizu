@@ -218,3 +218,4 @@ export default function Index({ executions, filters }: HistoryIndexProps) {
         </AppLayout>
     );
 }
+

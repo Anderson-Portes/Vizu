@@ -34,3 +34,4 @@ export interface QueryExecutionRecord {
     query?: QueryRecord;
     dashboard?: DashboardRecord;
 }
+

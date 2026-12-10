@@ -10,3 +10,4 @@ export const HISTORY_ROUTES = {
 } as const;
 
 export const COLLECTION_COLOR_SWATCHES = ['#2563eb', '#10b981', '#f59e0b', '#e11d48', '#7c3aed', '#0891b2'] as const;
+

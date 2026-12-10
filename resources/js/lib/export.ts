@@ -58,3 +58,4 @@ export function exportSvgContainerToPng(container: HTMLElement | null, filename:
 
     return true;
 }
+

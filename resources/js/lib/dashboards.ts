@@ -9,6 +9,7 @@ import type {
     KpiMetric,
     MultiSeriesDescriptor,
     MultiSeriesResult,
+    ScheduleFrequency,
     VisualizationType,
 } from '@/types/dashboards';
 import type { QueryCellValue, QueryExecutionResult, QueryRecord } from '@/types/queries';
@@ -70,10 +71,48 @@ export const DASHBOARD_ROUTES = {
     DESTROY: (id: number) => `/dashboards/${id}`,
     FILTERS_UPDATE: (id: number) => `/dashboards/${id}/filters`,
     EXECUTE: (id: number) => `/dashboards/${id}/execute`,
+    SHARE: (id: number) => `/dashboards/${id}/share`,
+    SETTINGS: (id: number) => `/dashboards/${id}/settings`,
+    SCHEDULES_STORE: (id: number) => `/dashboards/${id}/schedules`,
+    SCHEDULES_DESTROY: (id: number, scheduleId: number) => `/dashboards/${id}/schedules/${scheduleId}`,
+    SCHEDULES_RUN: (id: number, scheduleId: number) => `/dashboards/${id}/schedules/${scheduleId}/run`,
+    PUBLIC_SHOW: (token: string) => `/share/${token}`,
+    PUBLIC_EXECUTE: (token: string) => `/share/${token}/execute`,
     CARDS_STORE: (dashboardId: number) => `/dashboards/${dashboardId}/cards`,
     CARDS_UPDATE: (dashboardId: number, cardId: number) => `/dashboards/${dashboardId}/cards/${cardId}`,
     CARDS_DESTROY: (dashboardId: number, cardId: number) => `/dashboards/${dashboardId}/cards/${cardId}`,
 } as const;
+
+export const CACHE_TTL_OPTIONS: ReadonlyArray<{ value: number; label: string }> = [
+    { value: 0, label: 'Disabled (live query)' },
+    { value: 30, label: '30 seconds' },
+    { value: 60, label: '1 minute' },
+    { value: 300, label: '5 minutes' },
+    { value: 900, label: '15 minutes' },
+];
+
+export const AUTO_REFRESH_OPTIONS: ReadonlyArray<{ value: number; label: string }> = [
+    { value: 0, label: 'Off' },
+    { value: 30, label: '30s' },
+    { value: 60, label: '1m' },
+    { value: 300, label: '5m' },
+];
+
+export const SCHEDULE_FREQUENCY_OPTIONS: ReadonlyArray<{ value: ScheduleFrequency; label: string }> = [
+    { value: 'hourly', label: 'Hourly' },
+    { value: 'daily', label: 'Daily' },
+    { value: 'weekly', label: 'Weekly' },
+];
+
+export const WEEKDAY_OPTIONS: ReadonlyArray<{ value: number; label: string }> = [
+    { value: 0, label: 'Sunday' },
+    { value: 1, label: 'Monday' },
+    { value: 2, label: 'Tuesday' },
+    { value: 3, label: 'Wednesday' },
+    { value: 4, label: 'Thursday' },
+    { value: 5, label: 'Friday' },
+    { value: 6, label: 'Saturday' },
+];
 
 export interface VisualizationMeta {
     value: VisualizationType;
@@ -365,9 +404,10 @@ export function resolvePreviewParamValues(
     return resolved;
 }
 
-export async function executeDashboard(
-    dashboardId: number,
-    filters: Record<string, string> = {},
+async function postExecuteUrl(
+    url: string,
+    filters: Record<string, string>,
+    refresh: boolean,
 ): Promise<BatchExecutionResponse> {
     const headers: Record<string, string> = {
         Accept: 'application/json',
@@ -379,11 +419,11 @@ export async function executeDashboard(
         headers['X-XSRF-TOKEN'] = csrfToken;
     }
 
-    const response = await fetch(DASHBOARD_ROUTES.EXECUTE(dashboardId), {
+    const response = await fetch(url, {
         method: 'POST',
         credentials: 'same-origin',
         headers,
-        body: JSON.stringify({ filters }),
+        body: JSON.stringify({ filters, refresh }),
     });
 
     if (!response.ok) {
@@ -391,4 +431,20 @@ export async function executeDashboard(
     }
 
     return (await response.json()) as BatchExecutionResponse;
+}
+
+export async function executeDashboard(
+    dashboardId: number,
+    filters: Record<string, string> = {},
+    refresh = false,
+): Promise<BatchExecutionResponse> {
+    return postExecuteUrl(DASHBOARD_ROUTES.EXECUTE(dashboardId), filters, refresh);
+}
+
+export async function executePublicDashboard(
+    shareToken: string,
+    filters: Record<string, string> = {},
+    refresh = false,
+): Promise<BatchExecutionResponse> {
+    return postExecuteUrl(DASHBOARD_ROUTES.PUBLIC_EXECUTE(shareToken), filters, refresh);
 }

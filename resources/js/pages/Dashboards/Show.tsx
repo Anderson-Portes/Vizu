@@ -1,25 +1,32 @@
-import { Link, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import {
     AlertCircle,
     ArrowLeft,
+    CalendarClock,
     Clock,
     FileCode2,
     Folder,
     LayoutGrid,
     Loader2,
+    Maximize2,
+    Minimize2,
     Pencil,
     Plus,
     Printer,
     RefreshCw,
+    Share2,
     SlidersHorizontal,
     Star,
     Trash2,
+    Zap,
 } from 'lucide-react';
 import { type DragEvent, useCallback, useEffect, useState } from 'react';
 
 import { CardFormDialog } from '@/components/dashboards/CardFormDialog';
 import { DashboardFilterBar } from '@/components/dashboards/DashboardFilterBar';
 import { DashboardFiltersDialog } from '@/components/dashboards/DashboardFiltersDialog';
+import { DashboardSchedulesDialog } from '@/components/dashboards/DashboardSchedulesDialog';
+import { DashboardShareDialog } from '@/components/dashboards/DashboardShareDialog';
 import { DashboardWidgetCard } from '@/components/dashboards/DashboardWidgetCard';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -33,9 +40,10 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { AppLayout } from '@/layouts/AppLayout';
-import { DASHBOARD_ROUTES, buildInitialFilterValues, executeDashboard } from '@/lib/dashboards';
+import { AUTO_REFRESH_OPTIONS, DASHBOARD_ROUTES, buildInitialFilterValues, executeDashboard } from '@/lib/dashboards';
 import { QUERY_ROUTES } from '@/lib/queries';
 import type { BatchExecutionResponse, CardColSpan, DashboardCardRecord, DashboardRecord } from '@/types/dashboards';
 import type { QueryRecord } from '@/types/queries';
@@ -58,6 +66,8 @@ export default function Show({ dashboard, savedQueries }: ShowProps) {
     const [executionError, setExecutionError] = useState<string | null>(null);
 
     const [filtersDialogOpen, setFiltersDialogOpen] = useState(false);
+    const [shareDialogOpen, setShareDialogOpen] = useState(false);
+    const [schedulesDialogOpen, setSchedulesDialogOpen] = useState(false);
     const [cardDialogOpen, setCardDialogOpen] = useState(false);
     const [editingCard, setEditingCard] = useState<DashboardCardRecord | null>(null);
     const [deletingDashboardOpen, setDeletingDashboardOpen] = useState(false);
@@ -65,8 +75,15 @@ export default function Show({ dashboard, savedQueries }: ShowProps) {
     const [isDeleting, setIsDeleting] = useState(false);
     const [draggedCardId, setDraggedCardId] = useState<number | null>(null);
     const [dragOverCardId, setDragOverCardId] = useState<number | null>(null);
+    const [autoRefreshSeconds, setAutoRefreshSeconds] = useState<number>(dashboard.auto_refresh_seconds ?? 0);
+    const [tvMode, setTvMode] = useState(false);
+    const [lastRefreshedAt, setLastRefreshedAt] = useState<string | null>(null);
 
     const cardSignature = cards.map((card) => `${card.id}:${card.query_id}:${card.updated_at}`).join(',');
+
+    useEffect(() => {
+        setAutoRefreshSeconds(dashboard.auto_refresh_seconds ?? 0);
+    }, [dashboard.auto_refresh_seconds]);
 
     useEffect(() => {
         setFilterValues((prev) => {
@@ -83,7 +100,7 @@ export default function Show({ dashboard, savedQueries }: ShowProps) {
     }, [filtersSignature]);
 
     const runAllWidgets = useCallback(
-        async (overrideFilters?: Record<string, string>) => {
+        async (overrideFilters?: Record<string, string>, forceRefresh = false) => {
             if (cards.length === 0) {
                 setExecution({ results: {}, totalDurationMs: 0 });
                 return;
@@ -92,8 +109,9 @@ export default function Show({ dashboard, savedQueries }: ShowProps) {
             setIsExecuting(true);
             setExecutionError(null);
             try {
-                const response = await executeDashboard(dashboard.id, overrideFilters ?? filterValues);
+                const response = await executeDashboard(dashboard.id, overrideFilters ?? filterValues, forceRefresh);
                 setExecution(response);
+                setLastRefreshedAt(new Date().toLocaleTimeString());
             } catch (err) {
                 setExecutionError(err instanceof Error ? err.message : 'Failed to execute dashboard widgets.');
             } finally {
@@ -104,10 +122,53 @@ export default function Show({ dashboard, savedQueries }: ShowProps) {
     );
 
     useEffect(() => {
-        void runAllWidgets(filterValues);
+        void runAllWidgets(filterValues, false);
         // Re-execute automatically when dashboard cards or filter definitions change.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [dashboard.id, cardSignature, filtersSignature]);
+
+    useEffect(() => {
+        if (autoRefreshSeconds <= 0 || cards.length === 0) {
+            return;
+        }
+
+        const timerId = window.setInterval(() => {
+            void runAllWidgets(filterValues, false);
+        }, autoRefreshSeconds * 1000);
+
+        return () => window.clearInterval(timerId);
+    }, [autoRefreshSeconds, cards.length, filterValues, runAllWidgets]);
+
+    useEffect(() => {
+        if (!tvMode) {
+            return;
+        }
+
+        function handleKeyDown(event: KeyboardEvent) {
+            if (event.key === 'Escape') {
+                setTvMode(false);
+                if (document.fullscreenElement) {
+                    void document.exitFullscreen?.();
+                }
+            }
+        }
+
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [tvMode]);
+
+    function handleToggleTvMode() {
+        const next = !tvMode;
+        setTvMode(next);
+        if (next) {
+            void document.documentElement.requestFullscreen?.().catch(() => {});
+            return;
+        }
+
+        if (document.fullscreenElement) {
+            void document.exitFullscreen?.().catch(() => {});
+        }
+    }
 
     function handleMoveCard(card: DashboardCardRecord, targetIndex: number, nextColSpan?: CardColSpan) {
         router.put(
@@ -174,6 +235,70 @@ export default function Show({ dashboard, savedQueries }: ShowProps) {
         });
     }
 
+    if (tvMode) {
+        return (
+            <div className="min-h-screen bg-background p-6 text-foreground">
+                <Head title={`${dashboard.name} — TV Mode`} />
+                <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b pb-4">
+                    <div className="flex flex-wrap items-center gap-3">
+                        <h1 className="text-2xl font-semibold tracking-tight">{dashboard.name}</h1>
+                        {autoRefreshSeconds > 0 && (
+                            <Badge variant="secondary" className="gap-1">
+                                <RefreshCw className="size-3" />
+                                Every {autoRefreshSeconds}s
+                            </Badge>
+                        )}
+                        {execution?.cached && (
+                            <Badge variant="secondary" className="gap-1">
+                                <Zap className="size-3 text-amber-500" />
+                                Cached
+                            </Badge>
+                        )}
+                        {lastRefreshedAt && (
+                            <span className="text-xs text-muted-foreground">Updated {lastRefreshedAt}</span>
+                        )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isExecuting}
+                            onClick={() => void runAllWidgets(filterValues, true)}
+                        >
+                            {isExecuting ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+                            Refresh
+                        </Button>
+                        <Button type="button" variant="outline" size="sm" onClick={handleToggleTvMode}>
+                            <Minimize2 />
+                            Exit TV Mode
+                        </Button>
+                    </div>
+                </div>
+
+                {executionError && (
+                    <Alert variant="destructive" className="mb-6">
+                        <AlertCircle className="size-4" />
+                        <AlertDescription>{executionError}</AlertDescription>
+                    </Alert>
+                )}
+
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                    {cards.map((card) => (
+                        <DashboardWidgetCard
+                            key={card.id}
+                            card={card}
+                            readOnly
+                            result={execution?.results[String(card.id)]}
+                            isExecuting={isExecuting}
+                        />
+                    ))}
+                </div>
+            </div>
+        );
+    }
+
     return (
         <AppLayout title={dashboard.name} activeNav="dashboards">
             <div className="space-y-4">
@@ -209,6 +334,12 @@ export default function Show({ dashboard, savedQueries }: ShowProps) {
                                     {execution.totalDurationMs} ms batch
                                 </Badge>
                             )}
+                            {execution?.cached && (
+                                <Badge variant="secondary" className="gap-1 print:hidden">
+                                    <Zap className="size-3 text-amber-500" />
+                                    Cached
+                                </Badge>
+                            )}
                         </div>
                         {dashboard.description && (
                             <p className="text-sm text-muted-foreground">{dashboard.description}</p>
@@ -232,14 +363,33 @@ export default function Show({ dashboard, savedQueries }: ShowProps) {
                         </Button>
                         {cards.length > 0 && (
                             <>
+                                <Select
+                                    value={String(autoRefreshSeconds)}
+                                    onValueChange={(value) => setAutoRefreshSeconds(Number(value))}
+                                >
+                                    <SelectTrigger className="w-[125px]" title="Auto-refresh interval">
+                                        <SelectValue placeholder="Auto-refresh" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {AUTO_REFRESH_OPTIONS.map((option) => (
+                                            <SelectItem key={option.value} value={String(option.value)}>
+                                                Auto: {option.label}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
                                 <Button
                                     type="button"
                                     variant="outline"
                                     disabled={isExecuting}
-                                    onClick={() => void runAllWidgets()}
+                                    onClick={() => void runAllWidgets(filterValues, true)}
                                 >
                                     {isExecuting ? <Loader2 className="animate-spin" /> : <RefreshCw />}
                                     Refresh All
+                                </Button>
+                                <Button type="button" variant="outline" onClick={handleToggleTvMode}>
+                                    <Maximize2 />
+                                    TV Mode
                                 </Button>
                                 <Button type="button" variant="outline" onClick={() => window.print()}>
                                     <Printer />
@@ -247,6 +397,22 @@ export default function Show({ dashboard, savedQueries }: ShowProps) {
                                 </Button>
                             </>
                         )}
+                        <Button type="button" variant="outline" onClick={() => setShareDialogOpen(true)}>
+                            <Share2 />
+                            Share
+                            {dashboard.share_token && (
+                                <span className="ml-1 size-2 rounded-full bg-emerald-500" aria-hidden="true" />
+                            )}
+                        </Button>
+                        <Button type="button" variant="outline" onClick={() => setSchedulesDialogOpen(true)}>
+                            <CalendarClock />
+                            Schedules
+                            {(dashboard.schedules?.length ?? 0) > 0 && (
+                                <Badge variant="secondary" className="ml-1 px-1.5 py-0 text-[10px]">
+                                    {dashboard.schedules?.length}
+                                </Badge>
+                            )}
+                        </Button>
                         <Button type="button" variant="outline" onClick={() => setFiltersDialogOpen(true)}>
                             <SlidersHorizontal />
                             Filters
@@ -399,6 +565,14 @@ export default function Show({ dashboard, savedQueries }: ShowProps) {
                 dashboardId={dashboard.id}
                 existingFilters={dashboardFilters}
                 cards={cards}
+            />
+
+            <DashboardShareDialog open={shareDialogOpen} onOpenChange={setShareDialogOpen} dashboard={dashboard} />
+
+            <DashboardSchedulesDialog
+                open={schedulesDialogOpen}
+                onOpenChange={setSchedulesDialogOpen}
+                dashboard={dashboard}
             />
 
             <Dialog
