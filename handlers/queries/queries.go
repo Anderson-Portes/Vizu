@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
@@ -21,6 +22,10 @@ const (
 	MAX_QUERY_NAME_LENGTH        = 120
 	MAX_QUERY_DESCRIPTION_LENGTH = 1000
 	MAX_QUERY_SQL_LENGTH         = 50000
+	MAX_QUERY_PARAMETERS         = 30
+	MAX_PARAM_NAME_LENGTH        = 64
+	MAX_PARAM_LABEL_LENGTH       = 120
+	MAX_PARAM_DEFAULT_LENGTH     = 255
 )
 
 var safeTableIdentifierPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.$]*$`)
@@ -67,33 +72,72 @@ type CreateQuery struct {
 	Table        string `json:"table"`
 }
 
-type StoreQuery struct {
+type QueryParameterInput struct {
 	Name         string  `json:"name"`
-	Description  *string `json:"description"`
-	ConnectionID int64   `json:"connection_id"`
-	SQLText      string  `json:"sql_text"`
+	Label        string  `json:"label"`
+	Type         string  `json:"type"`
+	DefaultValue *string `json:"defaultValue"`
+}
+
+func (p *QueryParameterInput) Rules() validation.Rules {
+	return validation.For(p,
+		rule.Field(&p.Name,
+			rule.Required,
+			rule.Max(MAX_PARAM_NAME_LENGTH),
+			rule.Func(func(_ context.Context, field validation.Field) error {
+				if !datasources.IsValidParameterName(strings.TrimSpace(p.Name)) {
+					return field.Fail("Parameter name must contain only letters, digits, and underscores.")
+				}
+
+				return nil
+			}),
+		),
+		rule.Field(&p.Label, rule.Required, rule.Max(MAX_PARAM_LABEL_LENGTH)),
+		rule.Field(&p.Type, rule.Required, rule.In(
+			models.PARAM_TYPE_TEXT,
+			models.PARAM_TYPE_NUMBER,
+			models.PARAM_TYPE_DATE,
+			models.PARAM_TYPE_BOOLEAN,
+		)),
+		rule.Field(&p.DefaultValue, rule.Max(MAX_PARAM_DEFAULT_LENGTH)),
+	)
+}
+
+type StoreQuery struct {
+	Name         string                `json:"name"`
+	Description  *string               `json:"description"`
+	ConnectionID int64                 `json:"connection_id"`
+	SQLText      string                `json:"sql_text"`
+	Parameters   []QueryParameterInput `json:"parameters"`
 }
 
 func (f *StoreQuery) Rules() validation.Rules {
 	return validation.For(f,
-		queryValidationRules(&f.Name, &f.Description, &f.ConnectionID, &f.SQLText)...,
+		queryValidationRules(&f.Name, &f.Description, &f.ConnectionID, &f.SQLText, &f.Parameters)...,
 	)
 }
 
 type UpdateQuery struct {
-	Name         string  `json:"name"`
-	Description  *string `json:"description"`
-	ConnectionID int64   `json:"connection_id"`
-	SQLText      string  `json:"sql_text"`
+	Name         string                `json:"name"`
+	Description  *string               `json:"description"`
+	ConnectionID int64                 `json:"connection_id"`
+	SQLText      string                `json:"sql_text"`
+	Parameters   []QueryParameterInput `json:"parameters"`
 }
 
 func (f *UpdateQuery) Rules() validation.Rules {
 	return validation.For(f,
-		queryValidationRules(&f.Name, &f.Description, &f.ConnectionID, &f.SQLText)...,
+		queryValidationRules(&f.Name, &f.Description, &f.ConnectionID, &f.SQLText, &f.Parameters)...,
 	)
 }
 
-func queryValidationRules(name *string, description **string, connectionID *int64, sqlText *string) []validation.FieldRules {
+func queryValidationRules(
+	name *string,
+	description **string,
+	connectionID *int64,
+	sqlText *string,
+	parameters *[]QueryParameterInput,
+) []validation.FieldRules {
 	return []validation.FieldRules{
 		rule.Field(name, rule.Required, rule.Max(MAX_QUERY_NAME_LENGTH)),
 		rule.Field(description, rule.Max(MAX_QUERY_DESCRIPTION_LENGTH)),
@@ -105,6 +149,22 @@ func queryValidationRules(name *string, description **string, connectionID *int6
 			rule.Func(func(_ context.Context, field validation.Field) error {
 				if err := datasources.ValidateReadOnlySQL(*sqlText); err != nil {
 					return field.Fail(err.Error())
+				}
+
+				return nil
+			}),
+		),
+		rule.Field(
+			parameters,
+			rule.Max(MAX_QUERY_PARAMETERS),
+			rule.Func(func(_ context.Context, field validation.Field) error {
+				seen := make(map[string]bool, len(*parameters))
+				for _, item := range *parameters {
+					key := strings.TrimSpace(item.Name)
+					if seen[key] {
+						return field.Fail(fmt.Sprintf("Duplicate parameter name %q.", key))
+					}
+					seen[key] = true
 				}
 
 				return nil
@@ -177,12 +237,14 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	user := models.CurrentUser(r)
+	params := toModelParameters(form.Parameters)
 	saved := models.Query{
 		UserID:       user.ID,
 		ConnectionID: conn.ID,
 		Name:         strings.TrimSpace(form.Name),
 		Description:  normalizeOptionalText(form.Description),
 		SQLText:      strings.TrimSpace(form.SQLText),
+		Parameters:   new(db.NewJSON(params)),
 	}
 
 	if err := model.Create(r, &saved); err != nil {
@@ -262,10 +324,12 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	params := toModelParameters(form.Parameters)
 	saved.Name = strings.TrimSpace(form.Name)
 	saved.Description = normalizeOptionalText(form.Description)
 	saved.ConnectionID = conn.ID
 	saved.SQLText = strings.TrimSpace(form.SQLText)
+	saved.Parameters = new(db.NewJSON(params))
 
 	if err := model.Save(r, &saved); err != nil {
 		return web.Fail(err)
@@ -342,4 +406,22 @@ func normalizeOptionalText(value *string) *string {
 	}
 
 	return &trimmed
+}
+
+func toModelParameters(inputs []QueryParameterInput) []models.QueryParameter {
+	out := make([]models.QueryParameter, 0, len(inputs))
+	for _, item := range inputs {
+		defaultVal := ""
+		if item.DefaultValue != nil {
+			defaultVal = strings.TrimSpace(*item.DefaultValue)
+		}
+		out = append(out, models.QueryParameter{
+			Name:         strings.TrimSpace(item.Name),
+			Label:        strings.TrimSpace(item.Label),
+			Type:         strings.TrimSpace(item.Type),
+			DefaultValue: defaultVal,
+		})
+	}
+
+	return out
 }

@@ -16,6 +16,7 @@ import (
 	"app/handlers/dashboard"
 	"app/handlers/dashboardcards"
 	"app/handlers/dashboardexecutions"
+	"app/handlers/dashboardfilters"
 	"app/handlers/dashboards"
 	"app/handlers/home"
 	"app/handlers/passwordresetlinks"
@@ -83,6 +84,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Get("/dashboards/{dashboard}/edit", dashboards.Edit).Name("dashboards.edit")
 		route.Put("/dashboards/{dashboard}", dashboards.Update).Name("dashboards.update")
 		route.Delete("/dashboards/{dashboard}", dashboards.Destroy).Name("dashboards.destroy")
+		route.Put("/dashboards/{dashboard}/filters", dashboardfilters.Update).Name("dashboards.filters.update")
 
 		route.Post("/dashboards/{dashboard}/cards", dashboardcards.Store).Name("dashboards.cards.store")
 		route.Put("/dashboards/{dashboard}/cards/{card}", dashboardcards.Update).Name("dashboards.cards.update")

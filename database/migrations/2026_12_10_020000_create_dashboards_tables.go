@@ -33,4 +33,3 @@ func createDashboardsTables(ctx context.Context) error {
 		table.Index("dashboard_id", "position")
 	})
 }
-

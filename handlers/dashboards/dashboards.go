@@ -221,4 +221,3 @@ func normalizeOptionalText(value *string) *string {
 
 	return &trimmed
 }
-

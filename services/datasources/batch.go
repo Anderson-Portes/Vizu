@@ -12,9 +12,11 @@ import (
 const MAX_CONCURRENT_CARD_QUERIES = 6
 
 type BatchQueryRequest struct {
-	CardID     int64
-	Connection *models.Connection
-	SQLText    string
+	CardID      int64
+	Connection  *models.Connection
+	SQLText     string
+	ParamDefs   []models.QueryParameter
+	ParamValues map[string]string
 }
 
 type BatchExecutionResponse struct {
@@ -54,7 +56,7 @@ func (m *Manager) ExecuteBatchReadOnly(ctx context.Context, requests []BatchQuer
 					defer func() {
 						<-semaphore
 					}()
-					res = m.ExecuteReadOnly(ctx, item.Connection, item.SQLText)
+					res = m.ExecuteReadOnlyWithParams(ctx, item.Connection, item.SQLText, item.ParamDefs, item.ParamValues)
 				case <-ctx.Done():
 					res = QueryResult{
 						Columns: []ResultColumn{},
@@ -77,4 +79,3 @@ func (m *Manager) ExecuteBatchReadOnly(ctx context.Context, requests []BatchQuer
 		TotalDurationMs: time.Since(startedAt).Milliseconds(),
 	}
 }
-

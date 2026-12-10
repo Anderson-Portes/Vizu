@@ -123,12 +123,29 @@ func ValidateReadOnlySQL(rawSQL string) error {
 }
 
 func (m *Manager) ExecuteReadOnly(ctx context.Context, conn *models.Connection, rawSQL string) QueryResult {
+	return m.ExecuteReadOnlyWithParams(ctx, conn, rawSQL, nil, nil)
+}
+
+func (m *Manager) ExecuteReadOnlyWithParams(
+	ctx context.Context,
+	conn *models.Connection,
+	rawSQL string,
+	paramDefs []models.QueryParameter,
+	runtimeValues map[string]string,
+) QueryResult {
 	result := QueryResult{
 		Columns: []ResultColumn{},
 		Rows:    [][]any{},
 	}
 
-	if err := ValidateReadOnlySQL(rawSQL); err != nil {
+	compiledSQL, args, err := CompileParameterizedSQL(conn.Driver, rawSQL, paramDefs, runtimeValues)
+	if err != nil {
+		result.Error = err.Error()
+
+		return result
+	}
+
+	if err := ValidateReadOnlySQL(compiledSQL); err != nil {
 		result.Error = err.Error()
 
 		return result
@@ -155,7 +172,7 @@ func (m *Manager) ExecuteReadOnly(ctx context.Context, conn *models.Connection, 
 	}()
 
 	startedAt := time.Now()
-	rows, err := tx.QueryContext(timeoutCtx, rawSQL)
+	rows, err := tx.QueryContext(timeoutCtx, compiledSQL, args...)
 	if err != nil {
 		result.DurationMs = time.Since(startedAt).Milliseconds()
 		result.Error = SanitizeError(err, conn.PlainPassword())
@@ -343,6 +360,20 @@ func tokenizeSQL(input string) ([]sqlToken, error) {
 		if ch == '=' {
 			tokens = append(tokens, sqlToken{kind: tokenEquals})
 			i++
+			continue
+		}
+
+		if ch == '{' && i+1 < n && runes[i+1] == '{' {
+			if _, endIdx, ok := readPlaceholderName(runes, i); ok {
+				tokens = append(tokens, sqlToken{kind: tokenOther})
+				i = endIdx
+				continue
+			}
+		}
+
+		if (ch == '[' && i+1 < n && runes[i+1] == '[') || (ch == ']' && i+1 < n && runes[i+1] == ']') {
+			tokens = append(tokens, sqlToken{kind: tokenOther})
+			i += 2
 			continue
 		}
 

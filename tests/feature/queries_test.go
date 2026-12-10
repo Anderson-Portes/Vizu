@@ -209,3 +209,92 @@ func TestUsersCannotAccessAnotherUsersQueriesOrRunAgainstTheirConnections(t *tes
 		"sql_text":      "SELECT 1",
 	}).AssertNotFound()
 }
+
+func TestUsersCanSaveAndExecuteParameterizedQueriesSafely(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	dbPath := seedTestSQLiteFile(t, `
+		CREATE TABLE sales (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			region TEXT NOT NULL,
+			amount INTEGER NOT NULL
+		);
+		INSERT INTO sales (region, amount) VALUES ('latam', 1200), ('latam', 300), ('eu', 950);
+	`)
+	conn := client.Create(factories.Connection.For("user", user).State(factories.SQLite(dbPath)))
+
+	client.ActingAs(&user).
+		PostJSON("/queries", map[string]any{
+			"name":          "Sales by Region",
+			"connection_id": conn.ID,
+			"sql_text":      "SELECT region, amount FROM sales WHERE region = {{region}} [[AND amount >= {{min_amount}}]] ORDER BY amount DESC",
+			"parameters": []map[string]any{
+				{
+					"name":         "region",
+					"label":        "Region",
+					"type":         models.PARAM_TYPE_TEXT,
+					"defaultValue": "latam",
+				},
+				{
+					"name":         "min_amount",
+					"label":        "Minimum Amount",
+					"type":         models.PARAM_TYPE_NUMBER,
+					"defaultValue": "",
+				},
+			},
+		}).
+		AssertRedirectContains("/queries/")
+
+	created, err := db.SelectOne[models.Query](client.Context(), "select * from queries where user_id = ? and name = ?", user.ID, "Sales by Region")
+	if err != nil {
+		t.Fatalf("expected parameterized query row: %v", err)
+	}
+
+	client.ActingAs(&user).
+		Get(fmt.Sprintf("/queries/%d", created.ID)).
+		AssertOK().
+		AssertInertia("Queries/Show").
+		AssertProp("query.parameters.0.name", "region").
+		AssertProp("query.parameters.1.type", models.PARAM_TYPE_NUMBER)
+
+	client.ActingAs(&user).
+		PostJSON("/queries/run", map[string]any{
+			"connection_id": conn.ID,
+			"query_id":      created.ID,
+			"sql_text":      created.SQLText,
+			"param_values": map[string]string{
+				"region":     "latam",
+				"min_amount": "",
+			},
+		}).
+		AssertOK().
+		AssertJSONPath("ok", true).
+		AssertJSONPath("rowCount", 2)
+
+	client.ActingAs(&user).
+		PostJSON("/queries/run", map[string]any{
+			"connection_id": conn.ID,
+			"query_id":      created.ID,
+			"sql_text":      created.SQLText,
+			"param_values": map[string]string{
+				"region":     "latam",
+				"min_amount": "500",
+			},
+		}).
+		AssertOK().
+		AssertJSONPath("ok", true).
+		AssertJSONPath("rowCount", 1)
+
+	client.ActingAs(&user).
+		PostJSON("/queries/run", map[string]any{
+			"connection_id": conn.ID,
+			"sql_text":      created.SQLText,
+			"parameters":    created.ParameterDefs(),
+			"param_values": map[string]string{
+				"region": "' OR '1'='1",
+			},
+		}).
+		AssertOK().
+		AssertJSONPath("ok", true).
+		AssertJSONPath("rowCount", 0)
+}

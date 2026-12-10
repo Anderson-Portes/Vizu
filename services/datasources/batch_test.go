@@ -89,4 +89,3 @@ func TestExecuteBatchReadOnlyRunsCardsConcurrentlyAndIsolatesFailures(t *testing
 		t.Fatalf("expected card 14 missing connection to fail cleanly, got %+v", card14)
 	}
 }
-

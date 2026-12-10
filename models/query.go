@@ -5,23 +5,47 @@ import (
 	"time"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/db"
 )
 
+const (
+	PARAM_TYPE_TEXT    = "text"
+	PARAM_TYPE_NUMBER  = "number"
+	PARAM_TYPE_DATE    = "date"
+	PARAM_TYPE_BOOLEAN = "boolean"
+)
+
+type QueryParameter struct {
+	Name         string `json:"name"`
+	Label        string `json:"label"`
+	Type         string `json:"type"`
+	DefaultValue string `json:"defaultValue,omitempty"`
+}
+
 type Query struct {
-	ID                int64      `json:"id"`
-	UserID            int64      `json:"user_id"`
-	ConnectionID      int64      `json:"connection_id"`
-	Name              string     `json:"name"`
-	Description       *string    `json:"description"`
-	SQLText           string     `json:"sql_text" db:"sql_text"`
-	LastRunAt         *time.Time `json:"last_run_at"`
-	LastRunDurationMs *int       `json:"last_run_duration_ms"`
-	LastRowCount      *int       `json:"last_row_count"`
-	CreatedAt         time.Time  `json:"created_at"`
-	UpdatedAt         time.Time  `json:"updated_at"`
+	ID                int64                      `json:"id"`
+	UserID            int64                      `json:"user_id"`
+	ConnectionID      int64                      `json:"connection_id"`
+	Name              string                     `json:"name"`
+	Description       *string                    `json:"description"`
+	SQLText           string                     `json:"sql_text" db:"sql_text"`
+	Parameters        *db.JSON[[]QueryParameter] `json:"parameters"`
+	LastRunAt         *time.Time                 `json:"last_run_at"`
+	LastRunDurationMs *int                       `json:"last_run_duration_ms"`
+	LastRowCount      *int                       `json:"last_row_count"`
+	CreatedAt         time.Time                  `json:"created_at"`
+	UpdatedAt         time.Time                  `json:"updated_at"`
 
 	User       *User       `json:"user,omitzero" model:"belongs_to"`
 	Connection *Connection `json:"connection,omitzero" model:"belongs_to"`
+}
+
+func (q Query) ParameterDefs() []QueryParameter {
+	if q.Parameters == nil {
+		return []QueryParameter{}
+	}
+
+	return q.Parameters.V
 }
 
 func (Query) TableName() string {

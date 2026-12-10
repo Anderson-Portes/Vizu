@@ -9,4 +9,5 @@ var All = []db.Migration{
 	{Name: "2026_12_10_000000_create_connections_table", Run: createConnectionsTable},
 	{Name: "2026_12_10_010000_create_queries_table", Run: createQueriesTable},
 	{Name: "2026_12_10_020000_create_dashboards_tables", Run: createDashboardsTables},
+	{Name: "2026_12_10_030000_add_parameters_and_dashboard_filters", Run: addParametersAndDashboardFilters},
 }

@@ -22,14 +22,15 @@ const (
 )
 
 type StoreCard struct {
-	QueryID           int64  `json:"query_id"`
-	Title             string `json:"title"`
-	VisualizationType string `json:"visualization_type"`
-	ColSpan           int    `json:"col_span"`
-	LabelColumn       string `json:"label_column"`
-	ValueColumn       string `json:"value_column"`
-	ValuePrefix       string `json:"value_prefix"`
-	ValueSuffix       string `json:"value_suffix"`
+	QueryID           int64              `json:"query_id"`
+	Title             string             `json:"title"`
+	VisualizationType string             `json:"visualization_type"`
+	ColSpan           int                `json:"col_span"`
+	LabelColumn       string             `json:"label_column"`
+	ValueColumn       string             `json:"value_column"`
+	ValuePrefix       string             `json:"value_prefix"`
+	ValueSuffix       string             `json:"value_suffix"`
+	FilterMappings    map[string]*string `json:"filter_mappings"`
 }
 
 func (f *StoreCard) Rules() validation.Rules {
@@ -49,15 +50,16 @@ func (f *StoreCard) Rules() validation.Rules {
 }
 
 type UpdateCard struct {
-	QueryID           int64  `json:"query_id"`
-	Title             string `json:"title"`
-	VisualizationType string `json:"visualization_type"`
-	ColSpan           int    `json:"col_span"`
-	Position          *int   `json:"position"`
-	LabelColumn       string `json:"label_column"`
-	ValueColumn       string `json:"value_column"`
-	ValuePrefix       string `json:"value_prefix"`
-	ValueSuffix       string `json:"value_suffix"`
+	QueryID           int64              `json:"query_id"`
+	Title             string             `json:"title"`
+	VisualizationType string             `json:"visualization_type"`
+	ColSpan           int                `json:"col_span"`
+	Position          *int               `json:"position"`
+	LabelColumn       string             `json:"label_column"`
+	ValueColumn       string             `json:"value_column"`
+	ValuePrefix       string             `json:"value_prefix"`
+	ValueSuffix       string             `json:"value_suffix"`
+	FilterMappings    map[string]*string `json:"filter_mappings"`
 }
 
 func (f *UpdateCard) Rules() validation.Rules {
@@ -132,6 +134,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	mappings := normalizeFilterMappings(form.FilterMappings)
 	card := models.DashboardCard{
 		DashboardID:       dash.ID,
 		QueryID:           savedQuery.ID,
@@ -143,8 +146,9 @@ func Store(r *web.Request) *web.Response {
 			ValuePrefix: strings.TrimSpace(form.ValuePrefix),
 			ValueSuffix: strings.TrimSpace(form.ValueSuffix),
 		}),
-		Position: nextPosition,
-		ColSpan:  form.ColSpan,
+		FilterMappings: new(db.NewJSON(mappings)),
+		Position:       nextPosition,
+		ColSpan:        form.ColSpan,
 	}
 
 	if err := model.Create(r, &card); err != nil {
@@ -192,6 +196,7 @@ func Update(r *web.Request) *web.Response {
 		ValuePrefix: strings.TrimSpace(form.ValuePrefix),
 		ValueSuffix: strings.TrimSpace(form.ValueSuffix),
 	})
+	card.FilterMappings = new(db.NewJSON(normalizeFilterMappings(form.FilterMappings)))
 
 	if err := model.Save(r, &card); err != nil {
 		return web.Fail(err)
@@ -288,3 +293,19 @@ func reorderDashboardCards(r *web.Request, dashboardID int64, targetCardID int64
 	return nil
 }
 
+func normalizeFilterMappings(raw map[string]*string) map[string]string {
+	out := make(map[string]string, len(raw))
+	for k, v := range raw {
+		paramName := strings.TrimSpace(k)
+		if v == nil {
+			continue
+		}
+		filterKey := strings.TrimSpace(*v)
+		if paramName == "" || filterKey == "" {
+			continue
+		}
+		out[paramName] = filterKey
+	}
+
+	return out
+}

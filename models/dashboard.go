@@ -31,17 +31,33 @@ type CardVisualizationConfig struct {
 	ValueSuffix string `json:"valueSuffix,omitempty"`
 }
 
+type DashboardFilter struct {
+	Key          string `json:"key"`
+	Label        string `json:"label"`
+	Type         string `json:"type"`
+	DefaultValue string `json:"defaultValue,omitempty"`
+}
+
 type Dashboard struct {
-	ID          int64     `json:"id"`
-	UserID      int64     `json:"user_id"`
-	Name        string    `json:"name"`
-	Description *string   `json:"description"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID          int64                       `json:"id"`
+	UserID      int64                       `json:"user_id"`
+	Name        string                      `json:"name"`
+	Description *string                     `json:"description"`
+	Filters     *db.JSON[[]DashboardFilter] `json:"filters"`
+	CreatedAt   time.Time                   `json:"created_at"`
+	UpdatedAt   time.Time                   `json:"updated_at"`
 
 	User       *User           `json:"user,omitzero" model:"belongs_to"`
 	Cards      []DashboardCard `json:"cards,omitzero" model:"has_many"`
 	CardsCount *int            `json:"cards_count,omitzero" model:"count"`
+}
+
+func (d Dashboard) FilterDefs() []DashboardFilter {
+	if d.Filters == nil {
+		return []DashboardFilter{}
+	}
+
+	return d.Filters.V
 }
 
 func (Dashboard) TableName() string {
@@ -55,6 +71,7 @@ type DashboardCard struct {
 	Title               string                           `json:"title"`
 	VisualizationType   string                           `json:"visualization_type"`
 	VisualizationConfig db.JSON[CardVisualizationConfig] `json:"visualization_config"`
+	FilterMappings      *db.JSON[map[string]string]      `json:"filter_mappings"`
 	Position            int                              `json:"position"`
 	ColSpan             int                              `json:"col_span"`
 	CreatedAt           time.Time                        `json:"created_at"`
@@ -62,6 +79,14 @@ type DashboardCard struct {
 
 	Dashboard *Dashboard `json:"dashboard,omitzero" model:"belongs_to"`
 	Query     *Query     `json:"query,omitzero" model:"belongs_to"`
+}
+
+func (c DashboardCard) ParamFilterMappings() map[string]string {
+	if c.FilterMappings == nil {
+		return map[string]string{}
+	}
+
+	return c.FilterMappings.V
 }
 
 func (DashboardCard) TableName() string {
@@ -106,4 +131,3 @@ func authorizeDashboardOwner(user *User, dashboard *Dashboard) error {
 
 	return nil
 }
-

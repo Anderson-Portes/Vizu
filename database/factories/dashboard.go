@@ -22,4 +22,3 @@ var DashboardCard = factory.New(func(fake *factory.Faker) models.DashboardCard {
 		ColSpan:             6,
 	}
 }).For("dashboard", Dashboard).For("query", SavedQuery)
-

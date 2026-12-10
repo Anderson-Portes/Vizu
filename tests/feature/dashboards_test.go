@@ -240,3 +240,108 @@ func TestUsersCannotAccessAnotherUsersDashboardsOrAttachForeignQueries(t *testin
 		"col_span":           {"6"},
 	}).AssertNotFound()
 }
+
+func TestUsersCanConfigureAndApplyDashboardFilters(t *testing.T) {
+	client := tests.New(t)
+	owner := client.Create(factories.User)
+	intruder := client.Create(factories.User)
+
+	dbPath := seedTestSQLiteFile(t, `
+		CREATE TABLE invoices (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			status TEXT NOT NULL,
+			amount INTEGER NOT NULL
+		);
+		INSERT INTO invoices (status, amount) VALUES ('paid', 200), ('paid', 300), ('open', 150);
+	`)
+	conn := client.Create(factories.Connection.For("user", owner).State(factories.SQLite(dbPath)))
+
+	savedQuery := client.Create(factories.SavedQuery.For("user", owner).For("connection", conn).State(func(_ *factory.Faker, q *models.Query) {
+		q.SQLText = "SELECT status, amount FROM invoices [[WHERE status = {{invoice_status}}]] ORDER BY id ASC"
+		q.Parameters = new(db.NewJSON([]models.QueryParameter{
+			{
+				Name:         "invoice_status",
+				Label:        "Invoice Status",
+				Type:         models.PARAM_TYPE_TEXT,
+				DefaultValue: "open",
+			},
+		}))
+	}))
+
+	dash := client.Create(factories.Dashboard.For("user", owner))
+
+	client.ActingAs(&intruder).
+		PutJSON(fmt.Sprintf("/dashboards/%d/filters", dash.ID), map[string]any{
+			"filters": []map[string]any{},
+		}).
+		AssertNotFound()
+
+	client.ActingAs(&owner).
+		PutJSON(fmt.Sprintf("/dashboards/%d/filters", dash.ID), map[string]any{
+			"filters": []map[string]any{
+				{
+					"key":          "bad-key!",
+					"label":        "Bad",
+					"type":         models.PARAM_TYPE_TEXT,
+					"defaultValue": "",
+				},
+			},
+		}).
+		AssertInvalid("filters.0.key")
+
+	client.ActingAs(&owner).
+		PutJSON(fmt.Sprintf("/dashboards/%d/filters", dash.ID), map[string]any{
+			"filters": []map[string]any{
+				{
+					"key":          "status",
+					"label":        "Status",
+					"type":         models.PARAM_TYPE_TEXT,
+					"defaultValue": "paid",
+				},
+			},
+		}).
+		AssertRedirect(fmt.Sprintf("/dashboards/%d", dash.ID))
+
+	client.ActingAs(&owner).
+		PostJSON(fmt.Sprintf("/dashboards/%d/cards", dash.ID), map[string]any{
+			"query_id":           savedQuery.ID,
+			"title":              "Filtered Invoices",
+			"visualization_type": models.VIZ_TABLE,
+			"col_span":           6,
+			"filter_mappings": map[string]string{
+				"invoice_status": "status",
+			},
+		}).
+		AssertRedirect(fmt.Sprintf("/dashboards/%d", dash.ID))
+
+	card, err := db.SelectOne[models.DashboardCard](client.Context(), "select * from dashboard_cards where dashboard_id = ? and title = ?", dash.ID, "Filtered Invoices")
+	if err != nil {
+		t.Fatalf("expected created filtered card: %v", err)
+	}
+
+	client.ActingAs(&owner).
+		PostJSON(fmt.Sprintf("/dashboards/%d/execute", dash.ID), nil).
+		AssertOK().
+		AssertJSONPath(fmt.Sprintf("results.%d.ok", card.ID), true).
+		AssertJSONPath(fmt.Sprintf("results.%d.rowCount", card.ID), 2)
+
+	client.ActingAs(&owner).
+		PostJSON(fmt.Sprintf("/dashboards/%d/execute", dash.ID), map[string]any{
+			"filters": map[string]string{
+				"status": "open",
+			},
+		}).
+		AssertOK().
+		AssertJSONPath(fmt.Sprintf("results.%d.ok", card.ID), true).
+		AssertJSONPath(fmt.Sprintf("results.%d.rowCount", card.ID), 1)
+
+	client.ActingAs(&owner).
+		PostJSON(fmt.Sprintf("/dashboards/%d/execute", dash.ID), map[string]any{
+			"filters": map[string]string{
+				"status": "",
+			},
+		}).
+		AssertOK().
+		AssertJSONPath(fmt.Sprintf("results.%d.ok", card.ID), true).
+		AssertJSONPath(fmt.Sprintf("results.%d.rowCount", card.ID), 3)
+}
