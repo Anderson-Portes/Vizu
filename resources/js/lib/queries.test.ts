@@ -58,4 +58,3 @@ describe('queries helpers', () => {
         expect(csv).toBe('id,"note, ""raw"""\r\n1,"hello, ""world"""\r\n2,');
     });
 });
-

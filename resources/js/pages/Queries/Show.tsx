@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { ArrowLeft, Database, Pencil, Trash2 } from 'lucide-react';
+import { ArrowLeft, Database, LayoutGrid, Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { SqlWorkbench } from '@/components/queries/SqlWorkbench';
@@ -16,6 +16,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { AppLayout } from '@/layouts/AppLayout';
 import { CONNECTION_ROUTES, getDriverMeta } from '@/lib/connections';
+import { DASHBOARD_ROUTES } from '@/lib/dashboards';
 import { QUERY_ROUTES } from '@/lib/queries';
 import type { ConnectionRecord } from '@/types/connections';
 import type { QueryRecord } from '@/types/queries';
@@ -69,6 +70,12 @@ export default function Show({ query, connections }: ShowProps) {
 
                     <div className="flex flex-wrap items-center gap-2">
                         <Button variant="outline" asChild>
+                            <Link href={DASHBOARD_ROUTES.INDEX}>
+                                <LayoutGrid />
+                                Dashboards
+                            </Link>
+                        </Button>
+                        <Button variant="outline" asChild>
                             <Link href={QUERY_ROUTES.EDIT(query.id)}>
                                 <Pencil />
                                 Edit Metadata
@@ -106,4 +113,3 @@ export default function Show({ query, connections }: ShowProps) {
         </AppLayout>
     );
 }
-

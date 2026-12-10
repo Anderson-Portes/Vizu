@@ -1,0 +1,233 @@
+import { readCsrfCookieToken } from '@/lib/connections';
+import { formatCellValue } from '@/lib/queries';
+import type {
+    BatchExecutionResponse,
+    CardColSpan,
+    CardVisualizationConfig,
+    ChartDataPoint,
+    KpiMetric,
+    VisualizationType,
+} from '@/types/dashboards';
+import type { QueryCellValue, QueryExecutionResult } from '@/types/queries';
+
+export const CHART_COLORS = [
+    'var(--chart-1)',
+    'var(--chart-2)',
+    'var(--chart-3)',
+    'var(--chart-4)',
+    'var(--chart-5)',
+] as const;
+
+export const DASHBOARD_ROUTES = {
+    INDEX: '/dashboards',
+    CREATE: '/dashboards/create',
+    STORE: '/dashboards',
+    SHOW: (id: number) => `/dashboards/${id}`,
+    EDIT: (id: number) => `/dashboards/${id}/edit`,
+    UPDATE: (id: number) => `/dashboards/${id}`,
+    DESTROY: (id: number) => `/dashboards/${id}`,
+    EXECUTE: (id: number) => `/dashboards/${id}/execute`,
+    CARDS_STORE: (dashboardId: number) => `/dashboards/${dashboardId}/cards`,
+    CARDS_UPDATE: (dashboardId: number, cardId: number) => `/dashboards/${dashboardId}/cards/${cardId}`,
+    CARDS_DESTROY: (dashboardId: number, cardId: number) => `/dashboards/${dashboardId}/cards/${cardId}`,
+} as const;
+
+export interface VisualizationMeta {
+    value: VisualizationType;
+    label: string;
+    description: string;
+}
+
+export const VISUALIZATION_META_MAP: Record<VisualizationType, VisualizationMeta> = {
+    kpi: {
+        value: 'kpi',
+        label: 'KPI Metric',
+        description: 'Single headline number or aggregate metric',
+    },
+    bar: {
+        value: 'bar',
+        label: 'Bar Chart',
+        description: 'Compare values across categories or groups',
+    },
+    line: {
+        value: 'line',
+        label: 'Line Chart',
+        description: 'Show trends over ordered steps or time',
+    },
+    area: {
+        value: 'area',
+        label: 'Area Chart',
+        description: 'Highlight cumulative volume over time',
+    },
+    pie: {
+        value: 'pie',
+        label: 'Pie Chart',
+        description: 'Proportional breakdown across categories',
+    },
+    table: {
+        value: 'table',
+        label: 'Table',
+        description: 'Structured rows and columns preview',
+    },
+};
+
+export const VISUALIZATION_OPTIONS: VisualizationMeta[] = [
+    VISUALIZATION_META_MAP.kpi,
+    VISUALIZATION_META_MAP.bar,
+    VISUALIZATION_META_MAP.line,
+    VISUALIZATION_META_MAP.area,
+    VISUALIZATION_META_MAP.pie,
+    VISUALIZATION_META_MAP.table,
+];
+
+export const COL_SPAN_OPTIONS: ReadonlyArray<{ value: CardColSpan; label: string }> = [
+    { value: 4, label: 'Narrow (1/3 width)' },
+    { value: 6, label: 'Half width (1/2)' },
+    { value: 8, label: 'Wide (2/3 width)' },
+    { value: 12, label: 'Full width (12 cols)' },
+];
+
+export const COL_SPAN_CLASS_MAP: Record<CardColSpan, string> = {
+    4: 'lg:col-span-4',
+    6: 'lg:col-span-6',
+    8: 'lg:col-span-8',
+    12: 'lg:col-span-12',
+};
+
+export function getVisualizationMeta(type: VisualizationType): VisualizationMeta {
+    return VISUALIZATION_META_MAP[type] ?? VISUALIZATION_META_MAP.table;
+}
+
+export function getColSpanClass(span: CardColSpan): string {
+    return COL_SPAN_CLASS_MAP[span] ?? COL_SPAN_CLASS_MAP[6];
+}
+
+export function toNumericValue(cell: QueryCellValue): number | null {
+    if (typeof cell === 'number') {
+        return Number.isFinite(cell) ? cell : null;
+    }
+
+    if (typeof cell === 'string') {
+        const trimmed = cell.trim();
+        if (!trimmed) {
+            return null;
+        }
+
+        const parsed = Number(trimmed);
+        return Number.isFinite(parsed) ? parsed : null;
+    }
+
+    return null;
+}
+
+export function resolveChartColumns(
+    result: QueryExecutionResult,
+    config?: CardVisualizationConfig,
+): { labelIndex: number; valueIndex: number } | null {
+    if (result.columns.length === 0 || result.rows.length === 0) {
+        return null;
+    }
+
+    const findColumnIndex = (columnName: string | undefined): number => {
+        if (!columnName) {
+            return -1;
+        }
+        const normalized = columnName.trim().toLowerCase();
+
+        return result.columns.findIndex((col) => col.name.toLowerCase() === normalized);
+    };
+
+    let valueIndex = findColumnIndex(config?.valueColumn);
+    if (valueIndex < 0) {
+        const firstRow = result.rows[0];
+        valueIndex = result.columns.findIndex((_, idx) => toNumericValue(firstRow[idx] ?? null) !== null);
+        if (valueIndex < 0) {
+            return null;
+        }
+    }
+
+    let labelIndex = findColumnIndex(config?.labelColumn);
+    if (labelIndex < 0) {
+        labelIndex = result.columns.findIndex((_, idx) => idx !== valueIndex);
+        if (labelIndex < 0) {
+            labelIndex = valueIndex;
+        }
+    }
+
+    return { labelIndex, valueIndex };
+}
+
+export function buildChartSeries(result: QueryExecutionResult, config?: CardVisualizationConfig): ChartDataPoint[] {
+    const resolved = resolveChartColumns(result, config);
+    if (!resolved) {
+        return [];
+    }
+
+    const { labelIndex, valueIndex } = resolved;
+
+    return result.rows.map((row) => {
+        const rawLabel = row[labelIndex] ?? null;
+        const label = rawLabel === null ? 'NULL' : formatCellValue(rawLabel);
+        const value = toNumericValue(row[valueIndex] ?? null) ?? 0;
+
+        return { label, value };
+    });
+}
+
+export function extractKpiMetric(result: QueryExecutionResult, config?: CardVisualizationConfig): KpiMetric | null {
+    if (result.columns.length === 0 || result.rows.length === 0) {
+        return null;
+    }
+
+    const firstRow = result.rows[0];
+    let targetIndex = -1;
+    if (config?.valueColumn) {
+        const targetName = config.valueColumn.trim().toLowerCase();
+        targetIndex = result.columns.findIndex((col) => col.name.toLowerCase() === targetName);
+    }
+
+    if (targetIndex < 0) {
+        targetIndex = result.columns.findIndex((_, idx) => toNumericValue(firstRow[idx] ?? null) !== null);
+    }
+
+    if (targetIndex < 0) {
+        targetIndex = 0;
+    }
+
+    const column = result.columns[targetIndex];
+    const cell = firstRow[targetIndex] ?? null;
+    const numeric = toNumericValue(cell);
+    const formattedNumber = numeric !== null ? numeric.toLocaleString('en-US') : formatCellValue(cell);
+    const prefix = config?.valuePrefix ?? '';
+    const suffix = config?.valueSuffix ?? '';
+
+    return {
+        displayValue: `${prefix}${formattedNumber}${suffix}`,
+        label: column.name,
+        numericValue: numeric,
+    };
+}
+
+export async function executeDashboard(dashboardId: number): Promise<BatchExecutionResponse> {
+    const headers: Record<string, string> = {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+    };
+
+    const csrfToken = readCsrfCookieToken();
+    if (csrfToken) {
+        headers['X-XSRF-TOKEN'] = csrfToken;
+    }
+
+    const response = await fetch(DASHBOARD_ROUTES.EXECUTE(dashboardId), {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers,
+    });
+
+    if (!response.ok) {
+        throw new Error(`Dashboard execution failed (HTTP ${response.status})`);
+    }
+
+    return (await response.json()) as BatchExecutionResponse;
+}

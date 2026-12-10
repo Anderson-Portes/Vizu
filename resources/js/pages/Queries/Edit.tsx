@@ -40,4 +40,3 @@ export default function Edit({ query, connections }: EditProps) {
         </AppLayout>
     );
 }
-

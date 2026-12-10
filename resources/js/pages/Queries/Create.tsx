@@ -70,4 +70,3 @@ export default function Create({ connections, initialConnectionId, initialSql }:
         </AppLayout>
     );
 }
-

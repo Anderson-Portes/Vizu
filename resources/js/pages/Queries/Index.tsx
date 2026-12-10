@@ -252,4 +252,3 @@ export default function Index({ queries, connectionsCount }: QueriesIndexProps) 
         </AppLayout>
     );
 }
-

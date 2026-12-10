@@ -218,4 +218,3 @@ export function QueryResultsTable({ result, exportFilename = 'query-results.csv'
         </Card>
     );
 }
-

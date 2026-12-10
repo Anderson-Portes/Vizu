@@ -45,4 +45,3 @@ export interface SortState {
     columnIndex: number;
     direction: SortDirection;
 }
-

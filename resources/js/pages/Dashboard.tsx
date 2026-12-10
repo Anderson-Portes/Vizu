@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Separator } from '@/components/ui/separator';
 import { AppLayout } from '@/layouts/AppLayout';
 import { CONNECTION_ROUTES } from '@/lib/connections';
+import { DASHBOARD_ROUTES } from '@/lib/dashboards';
 import { QUERY_ROUTES } from '@/lib/queries';
 import type { AuthSharedProps } from '@/types/auth';
 
@@ -79,6 +80,7 @@ export default function Dashboard({ stats }: DashboardProps) {
                     label="Dashboards"
                     value={stats.dashboardsCount}
                     description="Concurrent multi-widget BI layouts"
+                    href={DASHBOARD_ROUTES.INDEX}
                     icon={<LayoutDashboard className="size-4 text-muted-foreground" />}
                 />
             </div>

@@ -7,6 +7,7 @@ import {
     Database,
     FileCode2,
     LayoutDashboard,
+    LayoutGrid,
     LogOut,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -26,12 +27,13 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { AUTH_ROUTES, getFlashStatus, getUserInitials } from '@/lib/auth';
 import { CONNECTION_ROUTES } from '@/lib/connections';
+import { DASHBOARD_ROUTES } from '@/lib/dashboards';
 import { QUERY_ROUTES } from '@/lib/queries';
 import type { AuthSharedProps } from '@/types/auth';
 
 interface AppLayoutProps {
     title: string;
-    activeNav?: 'dashboard' | 'connections' | 'queries';
+    activeNav?: 'dashboard' | 'connections' | 'queries' | 'dashboards';
     children: ReactNode;
 }
 
@@ -104,6 +106,12 @@ export function AppLayout({ title, activeNav = 'dashboard', children }: AppLayou
                                     <Link href={QUERY_ROUTES.INDEX}>
                                         <FileCode2 />
                                         <span>Queries</span>
+                                    </Link>
+                                </Button>
+                                <Button variant={activeNav === 'dashboards' ? 'secondary' : 'ghost'} size="sm" asChild>
+                                    <Link href={DASHBOARD_ROUTES.INDEX}>
+                                        <LayoutGrid />
+                                        <span>Dashboards</span>
                                     </Link>
                                 </Button>
                             </nav>

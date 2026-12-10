@@ -206,4 +206,3 @@ export async function fetchConnectionSchema(connectionId: number, table?: string
 
     return (await response.json()) as SchemaOverview;
 }
-
