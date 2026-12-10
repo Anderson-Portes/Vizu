@@ -1,8 +1,24 @@
 import { readCsrfCookieToken } from '@/lib/connections';
 import type { SchemaOverview } from '@/types/connections';
-import type { QueryCellValue, QueryExecutionResult, ResultColumn, SortDirection } from '@/types/queries';
+import type {
+    ParameterType,
+    QueryCellValue,
+    QueryExecutionResult,
+    QueryParameter,
+    ResultColumn,
+    SortDirection,
+} from '@/types/queries';
 
 export const DEFAULT_RESULTS_PAGE_SIZE = 25;
+
+export const PARAMETER_TYPE_OPTIONS: ReadonlyArray<{ value: ParameterType; label: string }> = [
+    { value: 'text', label: 'Text' },
+    { value: 'number', label: 'Number' },
+    { value: 'date', label: 'Date' },
+    { value: 'boolean', label: 'Boolean' },
+];
+
+const VALID_PARAM_NAME_REGEX = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 export const QUERY_ROUTES = {
     INDEX: '/queries',
@@ -29,6 +45,115 @@ export interface RunQueryPayload {
     connection_id: number;
     sql_text: string;
     query_id?: number;
+    parameters?: QueryParameter[];
+    param_values?: Record<string, string>;
+}
+
+function skipCommentOrQuoted(sql: string, start: number): { nextIndex: number; skipped: boolean } {
+    const ch = sql[start];
+    if (ch === '-' && sql[start + 1] === '-') {
+        const newlineIdx = sql.indexOf('\n', start + 2);
+
+        return { nextIndex: newlineIdx < 0 ? sql.length : newlineIdx, skipped: true };
+    }
+
+    if (ch === '/' && sql[start + 1] === '*') {
+        const endComment = sql.indexOf('*/', start + 2);
+
+        return { nextIndex: endComment < 0 ? sql.length : endComment + 2, skipped: true };
+    }
+
+    if (ch === "'" || ch === '"' || ch === '`') {
+        let i = start + 1;
+        while (i < sql.length) {
+            if (sql[i] === ch) {
+                if (sql[i + 1] === ch) {
+                    i += 2;
+                    continue;
+                }
+
+                return { nextIndex: i + 1, skipped: true };
+            }
+            i += 1;
+        }
+
+        return { nextIndex: sql.length, skipped: true };
+    }
+
+    return { nextIndex: start, skipped: false };
+}
+
+export function extractSqlParameters(sql: string): string[] {
+    const seen = new Set<string>();
+    const ordered: string[] = [];
+
+    let i = 0;
+    while (i < sql.length) {
+        const { nextIndex, skipped } = skipCommentOrQuoted(sql, i);
+        if (skipped) {
+            i = nextIndex;
+            continue;
+        }
+
+        if (sql[i] === '{' && sql[i + 1] === '{') {
+            const closeIdx = sql.indexOf('}}', i + 2);
+            if (closeIdx > i + 2) {
+                const candidate = sql.slice(i + 2, closeIdx).trim();
+                if (VALID_PARAM_NAME_REGEX.test(candidate)) {
+                    if (!seen.has(candidate)) {
+                        seen.add(candidate);
+                        ordered.push(candidate);
+                    }
+                    i = closeIdx + 2;
+                    continue;
+                }
+            }
+        }
+
+        i += 1;
+    }
+
+    return ordered;
+}
+
+export function formatDefaultParamLabel(name: string): string {
+    return name
+        .split('_')
+        .filter(Boolean)
+        .map((part) => part[0].toUpperCase() + part.slice(1))
+        .join(' ');
+}
+
+export function syncQueryParameters(sql: string, existing: QueryParameter[]): QueryParameter[] {
+    const existingByName = new Map(existing.map((item) => [item.name, item]));
+    const names = extractSqlParameters(sql);
+
+    return names.map((name) => {
+        const saved = existingByName.get(name);
+        if (saved) {
+            return saved;
+        }
+
+        return {
+            name,
+            label: formatDefaultParamLabel(name),
+            type: 'text',
+            defaultValue: '',
+        };
+    });
+}
+
+export function buildInitialParamValues(params: QueryParameter[] | null | undefined): Record<string, string> {
+    const values: Record<string, string> = {};
+    if (!params) {
+        return values;
+    }
+
+    for (const param of params) {
+        values[param.name] = param.defaultValue ?? '';
+    }
+
+    return values;
 }
 
 export function buildTablePreviewSql(tableName: string): string {

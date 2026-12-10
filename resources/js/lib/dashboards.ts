@@ -5,10 +5,14 @@ import type {
     CardColSpan,
     CardVisualizationConfig,
     ChartDataPoint,
+    DashboardFilter,
     KpiMetric,
     VisualizationType,
 } from '@/types/dashboards';
-import type { QueryCellValue, QueryExecutionResult } from '@/types/queries';
+import type { QueryCellValue, QueryExecutionResult, QueryRecord } from '@/types/queries';
+
+export const NO_FILTER_MAPPING = '__none__';
+export const AUTO_FILTER_MAPPING = '__auto__';
 
 export const CHART_COLORS = [
     'var(--chart-1)',
@@ -26,6 +30,7 @@ export const DASHBOARD_ROUTES = {
     EDIT: (id: number) => `/dashboards/${id}/edit`,
     UPDATE: (id: number) => `/dashboards/${id}`,
     DESTROY: (id: number) => `/dashboards/${id}`,
+    FILTERS_UPDATE: (id: number) => `/dashboards/${id}/filters`,
     EXECUTE: (id: number) => `/dashboards/${id}/execute`,
     CARDS_STORE: (dashboardId: number) => `/dashboards/${dashboardId}/cards`,
     CARDS_UPDATE: (dashboardId: number, cardId: number) => `/dashboards/${dashboardId}/cards/${cardId}`,
@@ -208,7 +213,58 @@ export function extractKpiMetric(result: QueryExecutionResult, config?: CardVisu
     };
 }
 
-export async function executeDashboard(dashboardId: number): Promise<BatchExecutionResponse> {
+export function buildInitialFilterValues(filters: DashboardFilter[] | null | undefined): Record<string, string> {
+    const values: Record<string, string> = {};
+    if (!filters) {
+        return values;
+    }
+
+    for (const item of filters) {
+        values[item.key] = item.defaultValue ?? '';
+    }
+
+    return values;
+}
+
+export function resolvePreviewParamValues(
+    query: Pick<QueryRecord, 'parameters'> | null | undefined,
+    dashboardFilters: DashboardFilter[],
+    activeFilterValues: Record<string, string>,
+    mappings: Record<string, string>,
+): Record<string, string> {
+    const resolved: Record<string, string> = {};
+    const params = query?.parameters ?? [];
+    const filterByKey = new Map(dashboardFilters.map((item) => [item.key, item]));
+
+    for (const param of params) {
+        const mapped = mappings[param.name]?.trim() ?? '';
+        if (mapped === NO_FILTER_MAPPING) {
+            resolved[param.name] = param.defaultValue ?? '';
+            continue;
+        }
+
+        const targetKey = mapped || param.name;
+        const matchingFilter = filterByKey.get(targetKey);
+        if (Object.hasOwn(activeFilterValues, targetKey)) {
+            resolved[param.name] = activeFilterValues[targetKey] ?? '';
+            continue;
+        }
+
+        if (matchingFilter) {
+            resolved[param.name] = matchingFilter.defaultValue ?? '';
+            continue;
+        }
+
+        resolved[param.name] = param.defaultValue ?? '';
+    }
+
+    return resolved;
+}
+
+export async function executeDashboard(
+    dashboardId: number,
+    filters: Record<string, string> = {},
+): Promise<BatchExecutionResponse> {
     const headers: Record<string, string> = {
         Accept: 'application/json',
         'Content-Type': 'application/json',
@@ -223,6 +279,7 @@ export async function executeDashboard(dashboardId: number): Promise<BatchExecut
         method: 'POST',
         credentials: 'same-origin',
         headers,
+        body: JSON.stringify({ filters }),
     });
 
     if (!response.ok) {

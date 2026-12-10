@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vite-plus/test';
 
 import {
     QUERY_ROUTES,
+    buildInitialParamValues,
     buildTablePreviewSql,
+    extractSqlParameters,
     filterResultRows,
     formatCellValue,
     serializeResultsToCsv,
     sortResultRows,
+    syncQueryParameters,
 } from './queries';
 
 describe('queries helpers', () => {
@@ -56,5 +59,36 @@ describe('queries helpers', () => {
         );
 
         expect(csv).toBe('id,"note, ""raw"""\r\n1,"hello, ""world"""\r\n2,');
+    });
+
+    it('extracts SQL parameters while ignoring comments and literals', () => {
+        const sql = `
+            SELECT * FROM orders
+            WHERE status = {{status}}
+            -- comment {{ignored_comment}}
+            /* block {{ignored_block}} */
+            AND note <> '{{ignored_string}}'
+            [[AND total >= {{min_total}}]]
+            AND owner = {{ status }}
+        `;
+
+        expect(extractSqlParameters(sql)).toEqual(['status', 'min_total']);
+    });
+
+    it('syncs detected SQL parameters preserving existing metadata', () => {
+        const synced = syncQueryParameters('SELECT * FROM orders WHERE status = {{status}} AND d >= {{start_date}}', [
+            { name: 'status', label: 'Order Status', type: 'text', defaultValue: 'paid' },
+            { name: 'removed_param', label: 'Removed', type: 'number', defaultValue: '5' },
+        ]);
+
+        expect(synced).toEqual([
+            { name: 'status', label: 'Order Status', type: 'text', defaultValue: 'paid' },
+            { name: 'start_date', label: 'Start Date', type: 'text', defaultValue: '' },
+        ]);
+
+        expect(buildInitialParamValues(synced)).toEqual({
+            status: 'paid',
+            start_date: '',
+        });
     });
 });

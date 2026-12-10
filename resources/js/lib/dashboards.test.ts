@@ -4,10 +4,13 @@ import type { QueryExecutionResult } from '@/types/queries';
 
 import {
     DASHBOARD_ROUTES,
+    NO_FILTER_MAPPING,
     buildChartSeries,
+    buildInitialFilterValues,
     extractKpiMetric,
     getColSpanClass,
     getVisualizationMeta,
+    resolvePreviewParamValues,
     toNumericValue,
 } from './dashboards';
 
@@ -109,5 +112,36 @@ describe('dashboards helpers', () => {
                 truncated: false,
             }),
         ).toBeNull();
+    });
+
+    it('resolves dashboard filter values and widget filter mappings cleanly', () => {
+        const filters = [
+            { key: 'status', label: 'Status', type: 'text' as const, defaultValue: 'paid' },
+            { key: 'region', label: 'Region', type: 'text' as const, defaultValue: 'latam' },
+        ];
+
+        expect(buildInitialFilterValues(filters)).toEqual({
+            status: 'paid',
+            region: 'latam',
+        });
+
+        const resolved = resolvePreviewParamValues(
+            {
+                parameters: [
+                    { name: 'status', label: 'Status', type: 'text', defaultValue: 'open' },
+                    { name: 'area', label: 'Area', type: 'text', defaultValue: 'all' },
+                    { name: 'fixed', label: 'Fixed', type: 'number', defaultValue: '10' },
+                ],
+            },
+            filters,
+            { status: 'cancelled', region: 'eu' },
+            { area: 'region', fixed: NO_FILTER_MAPPING },
+        );
+
+        expect(resolved).toEqual({
+            status: 'cancelled',
+            area: 'eu',
+            fixed: '10',
+        });
     });
 });

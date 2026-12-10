@@ -2,6 +2,15 @@ import type { ConnectionRecord } from '@/types/connections';
 
 export type QueryCellValue = string | number | boolean | null;
 
+export type ParameterType = 'text' | 'number' | 'date' | 'boolean';
+
+export interface QueryParameter {
+    name: string;
+    label: string;
+    type: ParameterType;
+    defaultValue?: string;
+}
+
 export interface ResultColumn {
     name: string;
     type: string;
@@ -24,6 +33,7 @@ export interface QueryRecord {
     name: string;
     description: string | null;
     sql_text: string;
+    parameters?: QueryParameter[] | null;
     last_run_at: string | null;
     last_run_duration_ms: number | null;
     last_row_count: number | null;
@@ -37,6 +47,7 @@ export interface QueryFormValues {
     description: string;
     connection_id: string;
     sql_text: string;
+    parameters: QueryParameter[];
 }
 
 export type SortDirection = 'asc' | 'desc';

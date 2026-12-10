@@ -1,7 +1,8 @@
 import { useForm } from '@inertiajs/react';
-import { AlertCircle, Columns3, Database, Loader2, Play, Save, Table2 } from 'lucide-react';
+import { AlertCircle, Columns3, Database, Loader2, Play, Save, SlidersHorizontal, Table2 } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useState } from 'react';
 
+import { ParameterValueInput } from '@/components/filters/ParameterValueInput';
 import { QueryResultsTable } from '@/components/queries/QueryResultsTable';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -12,9 +13,23 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { getDriverMeta } from '@/lib/connections';
-import { QUERY_ROUTES, buildTablePreviewSql, fetchConnectionSchema, runSqlQuery } from '@/lib/queries';
+import {
+    PARAMETER_TYPE_OPTIONS,
+    QUERY_ROUTES,
+    buildInitialParamValues,
+    buildTablePreviewSql,
+    fetchConnectionSchema,
+    runSqlQuery,
+    syncQueryParameters,
+} from '@/lib/queries';
 import type { ConnectionRecord, SchemaOverview } from '@/types/connections';
-import type { QueryExecutionResult, QueryFormValues, QueryRecord } from '@/types/queries';
+import type {
+    ParameterType,
+    QueryExecutionResult,
+    QueryFormValues,
+    QueryParameter,
+    QueryRecord,
+} from '@/types/queries';
 
 interface SqlWorkbenchProps {
     mode: 'create' | 'edit' | 'show';
@@ -34,14 +49,20 @@ export function SqlWorkbench({
     autoRun = false,
 }: SqlWorkbenchProps) {
     const defaultConnectionId = query?.connection_id ?? initialConnectionId ?? connections[0]?.id ?? null;
+    const initialSqlText = query?.sql_text ?? initialSql;
+    const initialParameters = syncQueryParameters(initialSqlText, query?.parameters ?? []);
 
     const form = useForm<QueryFormValues>({
         name: query?.name ?? '',
         description: query?.description ?? '',
         connection_id: defaultConnectionId ? String(defaultConnectionId) : '',
-        sql_text: query?.sql_text ?? initialSql,
+        sql_text: initialSqlText,
+        parameters: initialParameters,
     });
 
+    const [paramValues, setParamValues] = useState<Record<string, string>>(() =>
+        buildInitialParamValues(initialParameters),
+    );
     const [isRunning, setIsRunning] = useState(false);
     const [runResult, setRunResult] = useState<QueryExecutionResult | null>(null);
     const [schema, setSchema] = useState<SchemaOverview | null>(null);
@@ -77,10 +98,12 @@ export function SqlWorkbench({
             connection_id: selectedConnectionId,
             sql_text: form.data.sql_text,
             query_id: query?.id,
+            parameters: form.data.parameters,
+            param_values: paramValues,
         });
         setRunResult(result);
         setIsRunning(false);
-    }, [selectedConnectionId, form.data.sql_text, query?.id]);
+    }, [selectedConnectionId, form.data.sql_text, form.data.parameters, paramValues, query?.id]);
 
     useEffect(() => {
         if (autoRun && defaultConnectionId && (query?.sql_text ?? initialSql)) {
@@ -89,6 +112,8 @@ export function SqlWorkbench({
                 connection_id: defaultConnectionId,
                 sql_text: query?.sql_text ?? initialSql,
                 query_id: query?.id,
+                parameters: initialParameters,
+                param_values: buildInitialParamValues(initialParameters),
             }).then((result) => {
                 setRunResult(result);
                 setIsRunning(false);
@@ -97,6 +122,32 @@ export function SqlWorkbench({
         // Only auto-run once when opening a saved query.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    function handleSqlChange(nextSql: string) {
+        const syncedParams = syncQueryParameters(nextSql, form.data.parameters);
+        form.setData((prev) => ({
+            ...prev,
+            sql_text: nextSql,
+            parameters: syncedParams,
+        }));
+        setParamValues((prev) => {
+            const nextValues: Record<string, string> = {};
+            for (const param of syncedParams) {
+                nextValues[param.name] = Object.hasOwn(prev, param.name)
+                    ? prev[param.name]
+                    : (param.defaultValue ?? '');
+            }
+
+            return nextValues;
+        });
+    }
+
+    function handleUpdateParameter(index: number, patch: Partial<QueryParameter>) {
+        form.setData(
+            'parameters',
+            form.data.parameters.map((item, idx) => (idx === index ? { ...item, ...patch } : item)),
+        );
+    }
 
     function handleSave(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -110,6 +161,7 @@ export function SqlWorkbench({
             description: data.description.trim() || null,
             connection_id: Number(data.connection_id) || 0,
             sql_text: data.sql_text,
+            parameters: data.parameters,
         }));
 
         if (query) {
@@ -128,7 +180,7 @@ export function SqlWorkbench({
     }
 
     function handleInsertTablePreview(tableName: string) {
-        form.setData('sql_text', buildTablePreviewSql(tableName));
+        handleSqlChange(buildTablePreviewSql(tableName));
         if (selectedConnectionId > 0) {
             void loadSchema(selectedConnectionId, tableName);
         }
@@ -204,19 +256,19 @@ export function SqlWorkbench({
                             </div>
 
                             <div className="space-y-2">
-                                <div className="flex items-center justify-between">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
                                     <Label htmlFor="query-sql">SQL Query</Label>
                                     <span className="text-xs text-muted-foreground">
-                                        Press Ctrl+Enter / Cmd+Enter to run
+                                        Use {'{{param}}'} or {'[[AND col = {{param}}]]'} · Ctrl+Enter to run
                                     </span>
                                 </div>
                                 <Textarea
                                     id="query-sql"
                                     rows={10}
                                     value={form.data.sql_text}
-                                    onChange={(event) => form.setData('sql_text', event.target.value)}
+                                    onChange={(event) => handleSqlChange(event.target.value)}
                                     onKeyDown={handleSqlKeyDown}
-                                    placeholder="SELECT * FROM orders LIMIT 50;"
+                                    placeholder="SELECT * FROM orders [[WHERE status = {{status}}]] LIMIT 50;"
                                     className="font-mono text-sm leading-relaxed"
                                     required
                                 />
@@ -224,6 +276,93 @@ export function SqlWorkbench({
                                     <p className="text-xs text-destructive">{form.errors.sql_text}</p>
                                 )}
                             </div>
+
+                            {form.data.parameters.length > 0 && (
+                                <div className="space-y-3 rounded-lg border bg-muted/25 p-4">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                                            <SlidersHorizontal className="size-3.5 text-muted-foreground" />
+                                            Query Parameters ({form.data.parameters.length})
+                                        </span>
+                                        <span className="text-[11px] text-muted-foreground">
+                                            Bound safely as prepared SQL parameters
+                                        </span>
+                                    </div>
+
+                                    <div className="space-y-3">
+                                        {form.data.parameters.map((param, idx) => (
+                                            <div
+                                                key={param.name}
+                                                className="grid gap-3 rounded-md border bg-background p-3 sm:grid-cols-12"
+                                            >
+                                                <div className="space-y-1 sm:col-span-3">
+                                                    <Label className="text-[11px] text-muted-foreground">
+                                                        Test Value ({`{{${param.name}}}`})
+                                                    </Label>
+                                                    <ParameterValueInput
+                                                        type={param.type}
+                                                        value={paramValues[param.name] ?? ''}
+                                                        placeholder="Run value"
+                                                        className="h-8 text-xs"
+                                                        onChange={(val) =>
+                                                            setParamValues((prev) => ({ ...prev, [param.name]: val }))
+                                                        }
+                                                    />
+                                                </div>
+
+                                                <div className="space-y-1 sm:col-span-3">
+                                                    <Label className="text-[11px] text-muted-foreground">Label</Label>
+                                                    <Input
+                                                        value={param.label}
+                                                        onChange={(event) =>
+                                                            handleUpdateParameter(idx, { label: event.target.value })
+                                                        }
+                                                        className="h-8 text-xs"
+                                                        required
+                                                    />
+                                                </div>
+
+                                                <div className="space-y-1 sm:col-span-3">
+                                                    <Label className="text-[11px] text-muted-foreground">Type</Label>
+                                                    <Select
+                                                        value={param.type}
+                                                        onValueChange={(val) =>
+                                                            handleUpdateParameter(idx, {
+                                                                type: val as ParameterType,
+                                                                defaultValue: '',
+                                                            })
+                                                        }
+                                                    >
+                                                        <SelectTrigger className="h-8 text-xs">
+                                                            <SelectValue />
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                            {PARAMETER_TYPE_OPTIONS.map((opt) => (
+                                                                <SelectItem key={opt.value} value={opt.value}>
+                                                                    {opt.label}
+                                                                </SelectItem>
+                                                            ))}
+                                                        </SelectContent>
+                                                    </Select>
+                                                </div>
+
+                                                <div className="space-y-1 sm:col-span-3">
+                                                    <Label className="text-[11px] text-muted-foreground">Default</Label>
+                                                    <ParameterValueInput
+                                                        type={param.type}
+                                                        value={param.defaultValue ?? ''}
+                                                        placeholder="Optional default"
+                                                        className="h-8 text-xs"
+                                                        onChange={(val) =>
+                                                            handleUpdateParameter(idx, { defaultValue: val })
+                                                        }
+                                                    />
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
 
                             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                                 <Button

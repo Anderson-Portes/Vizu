@@ -9,11 +9,14 @@ import {
     Pencil,
     Plus,
     RefreshCw,
+    SlidersHorizontal,
     Trash2,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 import { CardFormDialog } from '@/components/dashboards/CardFormDialog';
+import { DashboardFilterBar } from '@/components/dashboards/DashboardFilterBar';
+import { DashboardFiltersDialog } from '@/components/dashboards/DashboardFiltersDialog';
 import { DashboardWidgetCard } from '@/components/dashboards/DashboardWidgetCard';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -29,7 +32,7 @@ import {
 } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
 import { AppLayout } from '@/layouts/AppLayout';
-import { DASHBOARD_ROUTES, executeDashboard } from '@/lib/dashboards';
+import { DASHBOARD_ROUTES, buildInitialFilterValues, executeDashboard } from '@/lib/dashboards';
 import { QUERY_ROUTES } from '@/lib/queries';
 import type { BatchExecutionResponse, DashboardCardRecord, DashboardRecord } from '@/types/dashboards';
 import type { QueryRecord } from '@/types/queries';
@@ -41,11 +44,17 @@ interface ShowProps {
 
 export default function Show({ dashboard, savedQueries }: ShowProps) {
     const cards = dashboard.cards ?? [];
+    const dashboardFilters = dashboard.filters ?? [];
+    const filtersSignature = JSON.stringify(dashboardFilters);
 
+    const [filterValues, setFilterValues] = useState<Record<string, string>>(() =>
+        buildInitialFilterValues(dashboardFilters),
+    );
     const [execution, setExecution] = useState<BatchExecutionResponse | null>(null);
     const [isExecuting, setIsExecuting] = useState(false);
     const [executionError, setExecutionError] = useState<string | null>(null);
 
+    const [filtersDialogOpen, setFiltersDialogOpen] = useState(false);
     const [cardDialogOpen, setCardDialogOpen] = useState(false);
     const [editingCard, setEditingCard] = useState<DashboardCardRecord | null>(null);
     const [deletingDashboardOpen, setDeletingDashboardOpen] = useState(false);
@@ -54,27 +63,46 @@ export default function Show({ dashboard, savedQueries }: ShowProps) {
 
     const cardSignature = cards.map((card) => `${card.id}:${card.query_id}:${card.updated_at}`).join(',');
 
-    const runAllWidgets = useCallback(async () => {
-        if (cards.length === 0) {
-            setExecution({ results: {}, totalDurationMs: 0 });
-            return;
-        }
+    useEffect(() => {
+        setFilterValues((prev) => {
+            const defaults = buildInitialFilterValues(dashboardFilters);
+            for (const filter of dashboardFilters) {
+                if (Object.hasOwn(prev, filter.key)) {
+                    defaults[filter.key] = prev[filter.key];
+                }
+            }
 
-        setIsExecuting(true);
-        setExecutionError(null);
-        try {
-            const response = await executeDashboard(dashboard.id);
-            setExecution(response);
-        } catch (err) {
-            setExecutionError(err instanceof Error ? err.message : 'Failed to execute dashboard widgets.');
-        } finally {
-            setIsExecuting(false);
-        }
-    }, [dashboard.id, cards.length]);
+            return defaults;
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [filtersSignature]);
+
+    const runAllWidgets = useCallback(
+        async (overrideFilters?: Record<string, string>) => {
+            if (cards.length === 0) {
+                setExecution({ results: {}, totalDurationMs: 0 });
+                return;
+            }
+
+            setIsExecuting(true);
+            setExecutionError(null);
+            try {
+                const response = await executeDashboard(dashboard.id, overrideFilters ?? filterValues);
+                setExecution(response);
+            } catch (err) {
+                setExecutionError(err instanceof Error ? err.message : 'Failed to execute dashboard widgets.');
+            } finally {
+                setIsExecuting(false);
+            }
+        },
+        [dashboard.id, cards.length, filterValues],
+    );
 
     useEffect(() => {
-        void runAllWidgets();
-    }, [runAllWidgets, cardSignature]);
+        void runAllWidgets(filterValues);
+        // Re-execute automatically when dashboard cards or filter definitions change.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [dashboard.id, cardSignature, filtersSignature]);
 
     function handleMoveCard(card: DashboardCardRecord, targetIndex: number) {
         router.put(
@@ -89,6 +117,7 @@ export default function Show({ dashboard, savedQueries }: ShowProps) {
                 value_column: card.visualization_config.valueColumn ?? '',
                 value_prefix: card.visualization_config.valuePrefix ?? '',
                 value_suffix: card.visualization_config.valueSuffix ?? '',
+                filter_mappings: card.filter_mappings ?? {},
             },
             { preserveScroll: true },
         );
@@ -162,6 +191,15 @@ export default function Show({ dashboard, savedQueries }: ShowProps) {
                                 Refresh All
                             </Button>
                         )}
+                        <Button type="button" variant="outline" onClick={() => setFiltersDialogOpen(true)}>
+                            <SlidersHorizontal />
+                            Filters
+                            {dashboardFilters.length > 0 && (
+                                <Badge variant="secondary" className="ml-1 px-1.5 py-0 text-[10px]">
+                                    {dashboardFilters.length}
+                                </Badge>
+                            )}
+                        </Button>
                         <Button
                             type="button"
                             disabled={savedQueries.length === 0}
@@ -187,6 +225,19 @@ export default function Show({ dashboard, savedQueries }: ShowProps) {
                 </div>
                 <Separator />
             </div>
+
+            <DashboardFilterBar
+                filters={dashboardFilters}
+                values={filterValues}
+                isExecuting={isExecuting}
+                onChangeValue={(key, val) => setFilterValues((prev) => ({ ...prev, [key]: val }))}
+                onApply={() => void runAllWidgets(filterValues)}
+                onReset={() => {
+                    const resetValues = buildInitialFilterValues(dashboardFilters);
+                    setFilterValues(resetValues);
+                    void runAllWidgets(resetValues);
+                }}
+            />
 
             {executionError && (
                 <Alert variant="destructive">
@@ -263,6 +314,16 @@ export default function Show({ dashboard, savedQueries }: ShowProps) {
                 dashboardId={dashboard.id}
                 savedQueries={savedQueries}
                 editingCard={editingCard}
+                dashboardFilters={dashboardFilters}
+                activeFilterValues={filterValues}
+            />
+
+            <DashboardFiltersDialog
+                open={filtersDialogOpen}
+                onOpenChange={setFiltersDialogOpen}
+                dashboardId={dashboard.id}
+                existingFilters={dashboardFilters}
+                cards={cards}
             />
 
             <Dialog

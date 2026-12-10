@@ -17,9 +17,17 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { COL_SPAN_OPTIONS, DASHBOARD_ROUTES, VISUALIZATION_OPTIONS, getVisualizationMeta } from '@/lib/dashboards';
-import { runSqlQuery } from '@/lib/queries';
-import type { CardColSpan, DashboardCardRecord, VisualizationType } from '@/types/dashboards';
+import {
+    AUTO_FILTER_MAPPING,
+    COL_SPAN_OPTIONS,
+    DASHBOARD_ROUTES,
+    NO_FILTER_MAPPING,
+    VISUALIZATION_OPTIONS,
+    getVisualizationMeta,
+    resolvePreviewParamValues,
+} from '@/lib/dashboards';
+import { runSqlQuery, syncQueryParameters } from '@/lib/queries';
+import type { CardColSpan, DashboardCardRecord, DashboardFilter, VisualizationType } from '@/types/dashboards';
 import type { QueryExecutionResult, QueryRecord, ResultColumn } from '@/types/queries';
 
 const AUTO_COLUMN_VALUE = '__auto__';
@@ -30,6 +38,8 @@ interface CardFormDialogProps {
     dashboardId: number;
     savedQueries: QueryRecord[];
     editingCard?: DashboardCardRecord | null;
+    dashboardFilters?: DashboardFilter[];
+    activeFilterValues?: Record<string, string>;
 }
 
 interface CardFormState {
@@ -41,6 +51,7 @@ interface CardFormState {
     value_column: string;
     value_prefix: string;
     value_suffix: string;
+    filter_mappings: Record<string, string>;
 }
 
 interface ColumnSelectorFieldProps {
@@ -108,6 +119,7 @@ function buildInitialState(
             value_column: editingCard.visualization_config.valueColumn ?? '',
             value_prefix: editingCard.visualization_config.valuePrefix ?? '',
             value_suffix: editingCard.visualization_config.valueSuffix ?? '',
+            filter_mappings: editingCard.filter_mappings ?? {},
         };
     }
 
@@ -122,6 +134,7 @@ function buildInitialState(
         value_column: '',
         value_prefix: '',
         value_suffix: '',
+        filter_mappings: {},
     };
 }
 
@@ -131,6 +144,8 @@ export function CardFormDialog({
     dashboardId,
     savedQueries,
     editingCard = null,
+    dashboardFilters = [],
+    activeFilterValues = {},
 }: CardFormDialogProps) {
     const form = useForm<CardFormState>(buildInitialState(editingCard, savedQueries));
     const [previewResult, setPreviewResult] = useState<QueryExecutionResult | null>(null);
@@ -138,6 +153,10 @@ export function CardFormDialog({
     const [previewReloadTick, setPreviewReloadTick] = useState(0);
 
     const selectedQuery = savedQueries.find((q) => String(q.id) === form.data.query_id) ?? null;
+    const selectedQueryParams = selectedQuery
+        ? syncQueryParameters(selectedQuery.sql_text, selectedQuery.parameters ?? [])
+        : [];
+    const filterMappingsKey = JSON.stringify(form.data.filter_mappings);
 
     useEffect(() => {
         if (!open) {
@@ -160,9 +179,18 @@ export function CardFormDialog({
         let cancelled = false;
         setIsPreviewLoading(true);
 
+        const resolvedParamValues = resolvePreviewParamValues(
+            { parameters: selectedQueryParams },
+            dashboardFilters,
+            activeFilterValues,
+            form.data.filter_mappings,
+        );
+
         void runSqlQuery({
             connection_id: selectedQuery.connection_id,
             sql_text: selectedQuery.sql_text,
+            parameters: selectedQueryParams,
+            param_values: resolvedParamValues,
         })
             .then((result) => {
                 if (!cancelled) {
@@ -191,7 +219,15 @@ export function CardFormDialog({
         return () => {
             cancelled = true;
         };
-    }, [open, selectedQuery?.id, selectedQuery?.connection_id, selectedQuery?.sql_text, previewReloadTick]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [
+        open,
+        selectedQuery?.id,
+        selectedQuery?.connection_id,
+        selectedQuery?.sql_text,
+        filterMappingsKey,
+        previewReloadTick,
+    ]);
 
     function handleQueryChange(nextQueryId: string) {
         const matched = savedQueries.find((q) => String(q.id) === nextQueryId);
@@ -204,7 +240,24 @@ export function CardFormDialog({
             title: shouldAutoTitle && matched ? matched.name : prev.title,
             label_column: '',
             value_column: '',
+            filter_mappings: {},
         }));
+    }
+
+    function handleMappingChange(paramName: string, nextSelection: string) {
+        form.setData((prev) => {
+            const nextMappings = { ...prev.filter_mappings };
+            if (nextSelection === AUTO_FILTER_MAPPING) {
+                delete nextMappings[paramName];
+            } else {
+                nextMappings[paramName] = nextSelection;
+            }
+
+            return {
+                ...prev,
+                filter_mappings: nextMappings,
+            };
+        });
     }
 
     function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -219,6 +272,7 @@ export function CardFormDialog({
             value_column: data.value_column,
             value_prefix: data.value_prefix,
             value_suffix: data.value_suffix,
+            filter_mappings: data.filter_mappings,
         }));
 
         const options = {
@@ -384,6 +438,44 @@ export function CardFormDialog({
                                                 placeholder="%"
                                             />
                                         </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {selectedQueryParams.length > 0 && dashboardFilters.length > 0 && (
+                                <div className="space-y-3 rounded-md border bg-muted/25 p-3">
+                                    <p className="text-xs font-medium">Filter Mappings</p>
+                                    <div className="space-y-2.5">
+                                        {selectedQueryParams.map((param) => (
+                                            <div key={param.name} className="space-y-1">
+                                                <Label className="font-mono text-[11px] text-muted-foreground">
+                                                    {`{{${param.name}}}`}
+                                                </Label>
+                                                <Select
+                                                    value={form.data.filter_mappings[param.name] || AUTO_FILTER_MAPPING}
+                                                    onValueChange={(nextVal) =>
+                                                        handleMappingChange(param.name, nextVal)
+                                                    }
+                                                >
+                                                    <SelectTrigger className="h-8 text-xs">
+                                                        <SelectValue />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                        <SelectItem value={AUTO_FILTER_MAPPING}>
+                                                            Auto-match ({param.name})
+                                                        </SelectItem>
+                                                        <SelectItem value={NO_FILTER_MAPPING}>
+                                                            Use query default only
+                                                        </SelectItem>
+                                                        {dashboardFilters.map((filter) => (
+                                                            <SelectItem key={filter.key} value={filter.key}>
+                                                                {filter.label} ({filter.key})
+                                                            </SelectItem>
+                                                        ))}
+                                                    </SelectContent>
+                                                </Select>
+                                            </div>
+                                        ))}
                                     </div>
                                 </div>
                             )}
