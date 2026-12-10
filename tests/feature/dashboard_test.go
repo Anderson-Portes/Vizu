@@ -16,9 +16,14 @@ func TestGuestsAreRedirectedFromDashboardToLogin(t *testing.T) {
 func TestAuthenticatedUsersCanViewDashboard(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
+	otherUser := client.Create(factories.User)
+
+	client.CreateMany(2, factories.Connection.For("user", user))
+	client.Create(factories.Connection.For("user", otherUser))
 
 	client.ActingAs(&user).
 		Get("/dashboard").
 		AssertOK().
-		AssertInertia("Dashboard")
+		AssertInertia("Dashboard").
+		AssertProp("stats.connectionsCount", 2)
 }

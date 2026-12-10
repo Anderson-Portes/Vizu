@@ -5,12 +5,18 @@ import (
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
+
+	"app/services/datasources"
 )
 
-type Services struct{}
+type Services struct {
+	DataSources *datasources.Manager
+}
 
-func New(env *config.Env, app *laravel.App) Services {
-	return Services{}
+func New(_ *config.Env, app *laravel.App) Services {
+	return Services{
+		DataSources: datasources.New(app.Config().App.BasePath),
+	}
 }
 
 func From(ctx context.Context) *Services {

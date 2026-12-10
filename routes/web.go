@@ -9,6 +9,9 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"app/handlers/connectionprobes"
+	"app/handlers/connections"
+	"app/handlers/connectiontests"
 	"app/handlers/dashboard"
 	"app/handlers/home"
 	"app/handlers/passwordresetlinks"
@@ -40,6 +43,20 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Middleware(auth.Authenticate{}).Group(func(route *routing.Router) {
 		route.Post("/logout", sessions.Destroy).Name("logout")
 		route.Get("/dashboard", dashboard.Show).Name("dashboard")
+
+		route.Get("/connections", connections.Index).Name("connections.index")
+		route.Get("/connections/create", connections.Create).Name("connections.create")
+		route.Post("/connections", connections.Store).Name("connections.store")
+		route.Post("/connections/probe", connectionprobes.Store).
+			Name("connections.probe").
+			Middleware(middleware.ThrottlePerMinute(20).WithBucket("connection-probe"))
+		route.Get("/connections/{connection}", connections.Show).Name("connections.show")
+		route.Get("/connections/{connection}/edit", connections.Edit).Name("connections.edit")
+		route.Put("/connections/{connection}", connections.Update).Name("connections.update")
+		route.Delete("/connections/{connection}", connections.Destroy).Name("connections.destroy")
+		route.Post("/connections/{connection}/test", connectiontests.Store).
+			Name("connections.test").
+			Middleware(middleware.ThrottlePerMinute(20).WithBucket("connection-test"))
 	})
 
 	route.Fallback(func(*web.Request) *web.Response {

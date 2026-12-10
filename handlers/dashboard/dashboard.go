@@ -2,7 +2,10 @@ package dashboard
 
 import (
 	"go.laravel.com/inertia"
+	"go.laravel.com/model"
 	"go.laravel.com/web"
+
+	"app/models"
 )
 
 type Stats struct {
@@ -20,7 +23,18 @@ func (OverviewPage) Component() string {
 }
 
 func Show(r *web.Request) *web.Response {
+	user := models.CurrentUser(r)
+
+	connectionsCount, err := model.Query[models.Connection]().
+		WhereEq("user_id", user.ID).
+		Count(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	return inertia.RenderPage(OverviewPage{
-		Stats: Stats{},
+		Stats: Stats{
+			ConnectionsCount: connectionsCount,
+		},
 	})
 }
