@@ -20,6 +20,23 @@ services:
             timeout: 5s
             retries: 10
 
+    redis:
+        image: redis:7-alpine
+        container_name: vizu-redis
+        restart: unless-stopped
+        env_file:
+            - .env
+        command: ['redis-server', '--port', '$REDIS_PORT']
+        ports:
+            - $REDIS_PORT:$REDIS_PORT
+        volumes:
+            - redis_data:/data
+        healthcheck:
+            test: ['CMD-SHELL', 'redis-cli -p $REDIS_PORT ping | grep -q PONG']
+            interval: 5s
+            timeout: 5s
+            retries: 10
+
     app:
         build:
             context: .
@@ -29,14 +46,21 @@ services:
         depends_on:
             postgres:
                 condition: service_healthy
+            redis:
+                condition: service_healthy
         env_file:
             - .env
         environment:
             SERVER_HOST: 0.0.0.0
             SERVER_PORT: $SERVER_PORT
             DATABASE_URL: postgres://$DB_USER:$DB_PASSWORD@postgres:$DB_PORT/$DB_NAME
+            REDIS_URL: redis://redis:$REDIS_PORT
+            CACHE_STORE: redis
+            QUEUE_CONNECTION: redis
         ports:
             - $SERVER_PORT:$SERVER_PORT
+        volumes:
+            - vizu_storage:/app/storage
         healthcheck:
             test: ['CMD-SHELL', 'curl -fsS http://127.0.0.1:$SERVER_PORT/up || exit 1']
             interval: 10s
@@ -44,5 +68,55 @@ services:
             retries: 5
             start_period: 10s
 
+    queue:
+        build:
+            context: .
+            dockerfile: Dockerfile
+        container_name: vizu-queue
+        restart: unless-stopped
+        depends_on:
+            postgres:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+            app:
+                condition: service_healthy
+        env_file:
+            - .env
+        environment:
+            DATABASE_URL: postgres://$DB_USER:$DB_PASSWORD@postgres:$DB_PORT/$DB_NAME
+            REDIS_URL: redis://redis:$REDIS_PORT
+            CACHE_STORE: redis
+            QUEUE_CONNECTION: redis
+        volumes:
+            - vizu_storage:/app/storage
+        command: ['./app', 'queue:work', '--queue=default']
+
+    schedule:
+        build:
+            context: .
+            dockerfile: Dockerfile
+        container_name: vizu-schedule
+        restart: unless-stopped
+        depends_on:
+            postgres:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+            app:
+                condition: service_healthy
+        env_file:
+            - .env
+        environment:
+            DATABASE_URL: postgres://$DB_USER:$DB_PASSWORD@postgres:$DB_PORT/$DB_NAME
+            REDIS_URL: redis://redis:$REDIS_PORT
+            CACHE_STORE: redis
+            QUEUE_CONNECTION: redis
+        volumes:
+            - vizu_storage:/app/storage
+        command: ['./app', 'schedule:work']
+
 volumes:
     postgres_data:
+    redis_data:
+    vizu_storage:

@@ -1,51 +1,44 @@
 # Vizu
 
-An open-source Business Intelligence (BI) and Dashboard Builder platform inspired by Metabase, featuring dynamic multi-database connectivity and concurrent query execution—built to evaluate and showcase **Laravel Go**.
-
-## Overview
-
-Vizu lets teams connect external relational and analytical databases, explore schemas at runtime, write or build queries safely, and assemble interactive dashboards with real-time visualizations.
-
-This project serves both as a practical, self-hosted BI tool and as a real-world testbed for **Laravel Go**'s developer ergonomics, concurrency primitives, and full-stack Inertia.js workflow.
+An open-source Business Intelligence (BI) and Dashboard Builder platform inspired by Metabase, featuring multi-database and spreadsheet connectivity, no-code + SQL querying, concurrent dashboard execution, Redis caching, public sharing, and scheduled CSV/email reports—built with **Laravel Go** + **Inertia React**.
 
 ## Core Features
 
-- **Multi-Database Connectors**: Dynamic connection pooling and management across multiple data sources (PostgreSQL, MySQL, SQLite, ClickHouse, SQL Server, and more) built on Go's standard `database/sql` ecosystem.
-- **Dynamic Query Engine**: Runtime schema introspection, ad-hoc SQL execution with read-only guardrails, and per-widget timeout cancellation via `context.Context`.
-- **Concurrent Dashboard Execution**: Parallel widget query execution powered by native Go goroutines so multi-chart dashboards load concurrently without blocking.
-- **Interactive Visualizations**: Customizable charts, data tables, KPI cards, and filterable dashboards delivered through an Inertia.js + React SPA frontend.
-- **Caching & Background Queues**: Query result caching and scheduled report/snapshot jobs backed by Laravel Go's built-in cache and queue layers.
+- **Data Sources (Databases & Files)**:
+  - External connections: PostgreSQL, MySQL, MariaDB, and SQLite with SSL options, AES-GCM encrypted credential storage, connection probing, and live schema inspection.
+  - File & Spreadsheet ingestion: upload `.csv`, `.xlsx`, or `.json` files (`up to 15 MB`), parsed in Go and materialized into queryable SQLite workspaces with full SQL & visual exploration.
+- **SQL Workbench & No-Code Visual Query Builder**:
+  - Read-only SQL workbench (`SELECT`, `WITH`, `EXPLAIN`, `SHOW`, `DESCRIBE`, `PRAGMA`) with DDL/DML guardrails, parameterized variables (`{{param}}`), and optional clauses (`[[AND col = {{param}}]]`).
+  - No-code Visual Query Builder to pick tables, columns, joins/filters, groupings, aggregations, sorting, and limits before opening in SQL.
+- **Interactive Dashboards**:
+  - 12-column responsive grid with HTML5 drag-and-drop widget reordering and inline quick width controls (`1/3`, `1/2`, `2/3`, `Full`).
+  - Rich widget types with live preview while editing: KPI cards, Bar, Line, Area, Pie charts, and Data Tables.
+  - Multi-series (`value_columns`), stacked Bar/Area charts, customizable hex color palettes with presets, and dashboard-wide filter bars mapped per widget.
+  - Export charts as high-DPI PNG images and export full dashboards cleanly to PDF via print styles.
+- **Workspace Organization & Audit**:
+  - Color-coded **Collections** and **Favorites** across queries and dashboards.
+  - **Execution History** (`/history`) logging workbench, dashboard, public-link, and scheduled executions with status/source filtering.
+- **Public Sharing, TV Mode, Redis Cache & Scheduled Reports**:
+  - Token-based read-only public sharing (`/share/{token}`) without leaking underlying connection credentials, plus fullscreen **TV Mode** and configurable auto-refresh intervals (`30s`, `1m`, `5m`).
+  - Per-dashboard Redis result caching (`cache.Remember`) with explicit manual refresh bypass.
+  - Automated CSV + email report schedules (`hourly`, `daily`, `weekly`) queued through **Redis** (`queue:work`) and dispatched by the Go scheduler (`schedule:work`).
 
 ## Tech Stack
 
-- **Backend**: Go (`net/http`), **Laravel Go** (routing, middleware, typed struct validation, generics ORM, queues, caching)
-- **Frontend**: Inertia.js v3 with React & TypeScript (Tailwind CSS + Vite Plus)
-- **Infrastructure**: Docker & Docker Compose with environment-driven configuration
+- **Backend**: Go, **Laravel Go** (`go.laravel.com` routing, validation, ORM, auth policies, cache, queues, scheduler, mail)
+- **Frontend**: Inertia.js v3, React 19, TypeScript (strict, zero `any`), Tailwind CSS, shadcn/ui, Recharts, Vite Plus
+- **Infrastructure**: Docker & Docker Compose (`postgres`, `redis`, `app`, `queue`, `schedule`)
 
-## Architecture & Coding Standards
+## Architecture Layout
 
-Vizu follows **Laravel for Go's native project layout** (`AGENTS.md`) combined with the code quality, typing, and Docker rules in `.agents/rules/coding-standards.md`:
-
-- **Backend Layout**:
-  - `bootstrap/app.go` — application options, middleware, drivers, migrations, and service wiring
-  - `routes/` (`web.go`, `api.go`, `channels.go`) — HTTP route definitions
-  - `handlers/` — resource-oriented handler packages (`sessions`, `registrations`, `passwordresetlinks`, `passwordresets`, `dashboard`, `home`) using standard CRUD verbs (`Index`, `Create`, `Store`, `Show`, `Edit`, `Update`, `Destroy`)
-  - `models/` — database models, `auth.Authenticatable`, and authorization policies
-  - `services/` & `database/` — shared application services, migrations, seeders, and factories
-  - `tests/feature/` — HTTP feature tests using `tests.New(t)` and subsystem fakes
-- **Frontend Layout (`resources/js/`)**:
-  - `pages/` — Inertia React page components (`Auth/Login.tsx`, `Auth/Register.tsx`, `Dashboard.tsx`, etc.)
-  - `layouts/` & `components/` — shared layouts and reusable UI components
-  - `lib/` & `types/` — frontend helpers, constants, and strict TypeScript types (with co-located unit tests)
-- **Environment & Docker Conventions**: All secrets and service ports are loaded from `.env`, with `docker-compose.yml` mapping matching host and container ports using `$VARIABLE` syntax (e.g., `$DB_PORT:$DB_PORT`, `$SERVER_PORT:$SERVER_PORT`).
-
-## AI Agents & Skills Workflow
-
-This repository includes a pre-configured `.agents/` setup for AI-assisted architecture validation, code review, testing, and scaffolding:
-
-- **Rules**: `.agents/rules/coding-standards.md`
-- **Agents**: `architect`, `code-reviewer`, `refactorer`, `security-auditor`, `test-engineer`
-- **Skills**: `project-setup`, `create-module`, `docker-compose-template`, `setup-api-client`, `pre-commit-check`, `conventional-commit`
+- `bootstrap/app.go` — application wiring, middleware, drivers, jobs, scheduler, and services
+- `routes/` (`web.go`, `api.go`, `channels.go`) — authenticated & public routes
+- `handlers/` — resource-oriented HTTP handler packages (`connections`, `connectionfiles`, `queries`, `queryruns`, `queryhistory`, `collections`, `dashboards`, `dashboardcards`, `dashboardexecutions`, `dashboardfilters`, `dashboardshares`, `dashboardsettings`, `dashboardschedules`, `dashboardscheduleruns`, `publicdashboards`)
+- `models/` & `database/` — ORM models, authorization policies, forward-only migrations, and factories
+- `services/datasources/` — SQL executor, file-to-SQLite importer (`excelize`), batch runner, and cached dashboard runner
+- `jobs/`, `mails/`, `commands/`, `resources/views/mails/` — queued report job, email mailable + template, and minute scheduler
+- `resources/js/` — Inertia pages, components, layouts, helpers, types, and Vitest unit tests
+- `tests/feature/` — HTTP feature tests, policy tests, queue/mail/scheduler tests
 
 ## Getting Started
 
@@ -58,21 +51,33 @@ cp .env.example .env
 # 2. Generate an application key (if APP_KEY is empty in .env)
 laravel key:generate
 
-# 3. Start PostgreSQL and the Vizu application
+# 3. Build and start PostgreSQL, Redis, App, Queue Worker, and Scheduler
 docker compose up -d --build
 ```
 
-Once healthy, the application is available at `http://localhost:8000`.
+Once healthy:
+- Application UI: `http://localhost:8000`
+- Containers: `vizu-postgres`, `vizu-redis`, `vizu-app`, `vizu-queue`, `vizu-schedule`
 
-### Option 2: Hot-Reload Development (Host App + Docker PostgreSQL)
+### Option 2: Local Development (Host App + Docker Databases)
 
 ```bash
-# 1. Start only the PostgreSQL container
-docker compose up -d postgres
+# 1. Start PostgreSQL and Redis containers
+docker compose up -d postgres redis
 
 # 2. Run database migrations
 laravel migrate
 
-# 3. Start the Go server, queue worker, and Vite dev server with hot reload
+# 3. Start the Go server, worker, and Vite dev server
 laravel dev
+```
+
+## Verification Commands
+
+```bash
+# Frontend check, typecheck, unit tests, and production bundle
+npm run check && npm run types:check && npm test && npm run build
+
+# Backend vet, linter, and full Go test suite
+go vet ./... && golangci-lint run && go test -count=1 ./...
 ```
