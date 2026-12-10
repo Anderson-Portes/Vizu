@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Separator } from '@/components/ui/separator';
 import { AppLayout } from '@/layouts/AppLayout';
 import { CONNECTION_ROUTES } from '@/lib/connections';
+import { QUERY_ROUTES } from '@/lib/queries';
 import type { AuthSharedProps } from '@/types/auth';
 
 interface DashboardStats {
@@ -35,11 +36,17 @@ export default function Dashboard({ stats }: DashboardProps) {
                         </p>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                         <Button variant="outline" asChild>
                             <Link href={CONNECTION_ROUTES.INDEX}>
                                 Manage Connections
                                 <ArrowRight />
+                            </Link>
+                        </Button>
+                        <Button variant="outline" asChild>
+                            <Link href={QUERY_ROUTES.CREATE}>
+                                <FileCode2 />
+                                SQL Editor
                             </Link>
                         </Button>
                         <Button asChild>
@@ -58,12 +65,14 @@ export default function Dashboard({ stats }: DashboardProps) {
                     label="Database Connections"
                     value={stats.connectionsCount}
                     description="PostgreSQL, MySQL, MariaDB & SQLite sources"
+                    href={CONNECTION_ROUTES.INDEX}
                     icon={<Database className="size-4 text-muted-foreground" />}
                 />
                 <StatCard
                     label="Saved Queries"
                     value={stats.queriesCount}
                     description="Parameterized SQL questions ready for reuse"
+                    href={QUERY_ROUTES.INDEX}
                     icon={<FileCode2 className="size-4 text-muted-foreground" />}
                 />
                 <StatCard
@@ -81,12 +90,13 @@ interface StatCardProps {
     label: string;
     value: number;
     description: string;
+    href?: string;
     icon: ReactNode;
 }
 
-function StatCard({ label, value, description, icon }: StatCardProps) {
-    return (
-        <Card>
+function StatCard({ label, value, description, href, icon }: StatCardProps) {
+    const card = (
+        <Card className={href ? 'transition-colors hover:border-primary/50 hover:bg-accent/30' : undefined}>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle>
                 {icon}
@@ -96,5 +106,15 @@ function StatCard({ label, value, description, icon }: StatCardProps) {
                 <CardDescription className="text-xs">{description}</CardDescription>
             </CardContent>
         </Card>
+    );
+
+    if (!href) {
+        return card;
+    }
+
+    return (
+        <Link href={href} className="block">
+            {card}
+        </Link>
     );
 }

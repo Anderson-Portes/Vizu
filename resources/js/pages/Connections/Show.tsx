@@ -4,6 +4,7 @@ import {
     ArrowLeft,
     Columns3,
     Eye,
+    FileCode2,
     KeyRound,
     Link2,
     Pencil,
@@ -32,6 +33,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AppLayout } from '@/layouts/AppLayout';
 import { CONNECTION_ROUTES, formatConnectionTarget, getDriverMeta, getTestStatusMeta } from '@/lib/connections';
+import { QUERY_ROUTES } from '@/lib/queries';
 import type { ConnectionRecord, SchemaOverview } from '@/types/connections';
 
 interface ShowProps {
@@ -92,6 +94,12 @@ export default function Show({ connection, schema }: ShowProps) {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                        <Button asChild>
+                            <Link href={QUERY_ROUTES.CREATE_FOR_CONNECTION(connection.id)}>
+                                <FileCode2 />
+                                SQL Editor
+                            </Link>
+                        </Button>
                         <Button variant="outline" onClick={() => router.post(CONNECTION_ROUTES.TEST(connection.id))}>
                             <PlugZap />
                             Test Connection
@@ -209,7 +217,20 @@ export default function Show({ connection, schema }: ShowProps) {
                                         <CardTitle className="font-mono text-lg">{schema.selectedTable.name}</CardTitle>
                                         <CardDescription>Schema: {schema.selectedTable.schema}</CardDescription>
                                     </div>
-                                    <Badge variant="outline">{schema.selectedTable.columns.length} columns</Badge>
+                                    <div className="flex items-center gap-2">
+                                        <Badge variant="outline">{schema.selectedTable.columns.length} columns</Badge>
+                                        <Button variant="outline" size="sm" asChild>
+                                            <Link
+                                                href={QUERY_ROUTES.CREATE_FOR_TABLE(
+                                                    connection.id,
+                                                    schema.selectedTable.name,
+                                                )}
+                                            >
+                                                <FileCode2 />
+                                                Query Table
+                                            </Link>
+                                        </Button>
+                                    </div>
                                 </div>
                             </CardHeader>
                             <CardContent>

@@ -1,5 +1,14 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { AlertCircle, BarChart3, CheckCircle2, ChevronDown, Database, LayoutDashboard, LogOut } from 'lucide-react';
+import {
+    AlertCircle,
+    BarChart3,
+    CheckCircle2,
+    ChevronDown,
+    Database,
+    FileCode2,
+    LayoutDashboard,
+    LogOut,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -17,11 +26,12 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { AUTH_ROUTES, getFlashStatus, getUserInitials } from '@/lib/auth';
 import { CONNECTION_ROUTES } from '@/lib/connections';
+import { QUERY_ROUTES } from '@/lib/queries';
 import type { AuthSharedProps } from '@/types/auth';
 
 interface AppLayoutProps {
     title: string;
-    activeNav?: 'dashboard' | 'connections';
+    activeNav?: 'dashboard' | 'connections' | 'queries';
     children: ReactNode;
 }
 
@@ -88,6 +98,12 @@ export function AppLayout({ title, activeNav = 'dashboard', children }: AppLayou
                                     <Link href={CONNECTION_ROUTES.INDEX}>
                                         <Database />
                                         <span>Connections</span>
+                                    </Link>
+                                </Button>
+                                <Button variant={activeNav === 'queries' ? 'secondary' : 'ghost'} size="sm" asChild>
+                                    <Link href={QUERY_ROUTES.INDEX}>
+                                        <FileCode2 />
+                                        <span>Queries</span>
                                     </Link>
                                 </Button>
                             </nav>

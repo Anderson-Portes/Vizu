@@ -40,4 +40,3 @@ describe('connections helpers', () => {
         expect(readCsrfCookieToken('session=xyz')).toBeNull();
     });
 });
-

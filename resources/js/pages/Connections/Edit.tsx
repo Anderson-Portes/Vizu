@@ -28,4 +28,3 @@ export default function Edit({ connection, hasPassword }: EditProps) {
         </AppLayout>
     );
 }
-

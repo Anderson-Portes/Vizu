@@ -73,4 +73,3 @@ export interface SchemaOverview {
     selectedTable?: TableDetails;
     error?: string;
 }
-

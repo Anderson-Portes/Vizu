@@ -1,0 +1,48 @@
+import type { ConnectionRecord } from '@/types/connections';
+
+export type QueryCellValue = string | number | boolean | null;
+
+export interface ResultColumn {
+    name: string;
+    type: string;
+}
+
+export interface QueryExecutionResult {
+    ok: boolean;
+    columns: ResultColumn[];
+    rows: QueryCellValue[][];
+    rowCount: number;
+    durationMs: number;
+    truncated: boolean;
+    error?: string;
+}
+
+export interface QueryRecord {
+    id: number;
+    user_id: number;
+    connection_id: number;
+    name: string;
+    description: string | null;
+    sql_text: string;
+    last_run_at: string | null;
+    last_run_duration_ms: number | null;
+    last_row_count: number | null;
+    created_at: string;
+    updated_at: string;
+    connection?: ConnectionRecord;
+}
+
+export interface QueryFormValues {
+    name: string;
+    description: string;
+    connection_id: string;
+    sql_text: string;
+}
+
+export type SortDirection = 'asc' | 'desc';
+
+export interface SortState {
+    columnIndex: number;
+    direction: SortDirection;
+}
+

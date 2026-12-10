@@ -1,0 +1,349 @@
+import { useForm } from '@inertiajs/react';
+import { AlertCircle, Columns3, Database, Loader2, Play, Save, Table2 } from 'lucide-react';
+import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useState } from 'react';
+
+import { QueryResultsTable } from '@/components/queries/QueryResultsTable';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import { getDriverMeta } from '@/lib/connections';
+import { QUERY_ROUTES, buildTablePreviewSql, fetchConnectionSchema, runSqlQuery } from '@/lib/queries';
+import type { ConnectionRecord, SchemaOverview } from '@/types/connections';
+import type { QueryExecutionResult, QueryFormValues, QueryRecord } from '@/types/queries';
+
+interface SqlWorkbenchProps {
+    mode: 'create' | 'edit' | 'show';
+    query?: QueryRecord;
+    connections: ConnectionRecord[];
+    initialConnectionId?: number | null;
+    initialSql?: string;
+    autoRun?: boolean;
+}
+
+export function SqlWorkbench({
+    mode,
+    query,
+    connections,
+    initialConnectionId = null,
+    initialSql = 'SELECT 1 AS status;',
+    autoRun = false,
+}: SqlWorkbenchProps) {
+    const defaultConnectionId = query?.connection_id ?? initialConnectionId ?? connections[0]?.id ?? null;
+
+    const form = useForm<QueryFormValues>({
+        name: query?.name ?? '',
+        description: query?.description ?? '',
+        connection_id: defaultConnectionId ? String(defaultConnectionId) : '',
+        sql_text: query?.sql_text ?? initialSql,
+    });
+
+    const [isRunning, setIsRunning] = useState(false);
+    const [runResult, setRunResult] = useState<QueryExecutionResult | null>(null);
+    const [schema, setSchema] = useState<SchemaOverview | null>(null);
+    const [isLoadingSchema, setIsLoadingSchema] = useState(false);
+
+    const selectedConnectionId = Number(form.data.connection_id) || 0;
+
+    const loadSchema = useCallback(async (connectionId: number, table?: string) => {
+        if (!connectionId) {
+            setSchema(null);
+            return;
+        }
+
+        setIsLoadingSchema(true);
+        const overview = await fetchConnectionSchema(connectionId, table);
+        setSchema(overview);
+        setIsLoadingSchema(false);
+    }, []);
+
+    useEffect(() => {
+        if (selectedConnectionId > 0) {
+            void loadSchema(selectedConnectionId);
+        }
+    }, [selectedConnectionId, loadSchema]);
+
+    const executeCurrentQuery = useCallback(async () => {
+        if (!selectedConnectionId || !form.data.sql_text.trim()) {
+            return;
+        }
+
+        setIsRunning(true);
+        const result = await runSqlQuery({
+            connection_id: selectedConnectionId,
+            sql_text: form.data.sql_text,
+            query_id: query?.id,
+        });
+        setRunResult(result);
+        setIsRunning(false);
+    }, [selectedConnectionId, form.data.sql_text, query?.id]);
+
+    useEffect(() => {
+        if (autoRun && defaultConnectionId && (query?.sql_text ?? initialSql)) {
+            setIsRunning(true);
+            void runSqlQuery({
+                connection_id: defaultConnectionId,
+                sql_text: query?.sql_text ?? initialSql,
+                query_id: query?.id,
+            }).then((result) => {
+                setRunResult(result);
+                setIsRunning(false);
+            });
+        }
+        // Only auto-run once when opening a saved query.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    function handleSave(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+
+        const submitOptions = {
+            preserveScroll: true,
+        };
+
+        form.transform((data) => ({
+            name: data.name,
+            description: data.description.trim() || null,
+            connection_id: Number(data.connection_id) || 0,
+            sql_text: data.sql_text,
+        }));
+
+        if (query) {
+            form.put(QUERY_ROUTES.UPDATE(query.id), submitOptions);
+            return;
+        }
+
+        form.post(QUERY_ROUTES.STORE, submitOptions);
+    }
+
+    function handleSqlKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+        if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+            event.preventDefault();
+            void executeCurrentQuery();
+        }
+    }
+
+    function handleInsertTablePreview(tableName: string) {
+        form.setData('sql_text', buildTablePreviewSql(tableName));
+        if (selectedConnectionId > 0) {
+            void loadSchema(selectedConnectionId, tableName);
+        }
+    }
+
+    const submitLabel = mode === 'create' ? 'Save Query' : 'Save Changes';
+
+    return (
+        <div className="space-y-6">
+            <div className="grid gap-6 lg:grid-cols-12">
+                <form onSubmit={handleSave} className="space-y-6 lg:col-span-8">
+                    <Card>
+                        <CardHeader className="space-y-1">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <CardTitle className="text-base">SQL Editor</CardTitle>
+                                    <CardDescription>
+                                        Execute single read-only SQL queries and save them for reuse in dashboards.
+                                    </CardDescription>
+                                </div>
+                                <Badge variant="outline">Read-only · max 500 rows</Badge>
+                            </div>
+                        </CardHeader>
+
+                        <CardContent className="space-y-4">
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <div className="space-y-2">
+                                    <Label htmlFor="query-connection">Data Source</Label>
+                                    <Select
+                                        value={form.data.connection_id}
+                                        onValueChange={(value) => form.setData('connection_id', value)}
+                                    >
+                                        <SelectTrigger id="query-connection">
+                                            <SelectValue placeholder="Select a database connection" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {connections.map((conn) => (
+                                                <SelectItem key={conn.id} value={String(conn.id)}>
+                                                    {conn.name} ({getDriverMeta(conn.driver).label})
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    {form.errors.connection_id && (
+                                        <p className="text-xs text-destructive">{form.errors.connection_id}</p>
+                                    )}
+                                </div>
+
+                                <div className="space-y-2">
+                                    <Label htmlFor="query-name">Query Name</Label>
+                                    <Input
+                                        id="query-name"
+                                        value={form.data.name}
+                                        onChange={(event) => form.setData('name', event.target.value)}
+                                        placeholder="Monthly active signups"
+                                        required
+                                    />
+                                    {form.errors.name && <p className="text-xs text-destructive">{form.errors.name}</p>}
+                                </div>
+                            </div>
+
+                            <div className="space-y-2">
+                                <Label htmlFor="query-description">Description (optional)</Label>
+                                <Input
+                                    id="query-description"
+                                    value={form.data.description}
+                                    onChange={(event) => form.setData('description', event.target.value)}
+                                    placeholder="Counts confirmed signups grouped by week"
+                                />
+                                {form.errors.description && (
+                                    <p className="text-xs text-destructive">{form.errors.description}</p>
+                                )}
+                            </div>
+
+                            <div className="space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <Label htmlFor="query-sql">SQL Query</Label>
+                                    <span className="text-xs text-muted-foreground">
+                                        Press Ctrl+Enter / Cmd+Enter to run
+                                    </span>
+                                </div>
+                                <Textarea
+                                    id="query-sql"
+                                    rows={10}
+                                    value={form.data.sql_text}
+                                    onChange={(event) => form.setData('sql_text', event.target.value)}
+                                    onKeyDown={handleSqlKeyDown}
+                                    placeholder="SELECT * FROM orders LIMIT 50;"
+                                    className="font-mono text-sm leading-relaxed"
+                                    required
+                                />
+                                {form.errors.sql_text && (
+                                    <p className="text-xs text-destructive">{form.errors.sql_text}</p>
+                                )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    disabled={isRunning || !selectedConnectionId || !form.data.sql_text.trim()}
+                                    onClick={() => void executeCurrentQuery()}
+                                >
+                                    {isRunning ? <Loader2 className="animate-spin" /> : <Play />}
+                                    {isRunning ? 'Running...' : 'Run Query'}
+                                </Button>
+
+                                <Button type="submit" disabled={form.processing || !selectedConnectionId}>
+                                    <Save />
+                                    {form.processing ? 'Saving...' : submitLabel}
+                                </Button>
+                            </div>
+                        </CardContent>
+                    </Card>
+                </form>
+
+                <Card className="lg:col-span-4">
+                    <CardHeader className="space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                            <CardTitle className="inline-flex items-center gap-2 text-base">
+                                <Database className="size-4 text-muted-foreground" />
+                                Schema Reference
+                            </CardTitle>
+                            {isLoadingSchema && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+                        </div>
+                        <CardDescription>Click a table to preview rows and inspect its columns.</CardDescription>
+                    </CardHeader>
+
+                    <CardContent className="space-y-4">
+                        {!selectedConnectionId ? (
+                            <p className="text-xs text-muted-foreground">Select a connection to browse tables.</p>
+                        ) : schema?.error ? (
+                            <Alert variant="destructive">
+                                <AlertCircle className="size-4" />
+                                <AlertDescription className="text-xs">{schema.error}</AlertDescription>
+                            </Alert>
+                        ) : (
+                            <>
+                                <div className="space-y-1.5">
+                                    <p className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
+                                        Tables ({schema?.tables.length ?? 0})
+                                    </p>
+                                    {!schema || schema.tables.length === 0 ? (
+                                        <p className="text-xs text-muted-foreground">
+                                            {isLoadingSchema ? 'Loading schema...' : 'No tables found.'}
+                                        </p>
+                                    ) : (
+                                        <div className="max-h-52 space-y-1 overflow-y-auto pr-1">
+                                            {schema.tables.map((table) => {
+                                                const isSelected = schema.selectedTable?.name === table.name;
+
+                                                return (
+                                                    <Button
+                                                        key={`${table.schema}.${table.name}`}
+                                                        type="button"
+                                                        variant={isSelected ? 'secondary' : 'ghost'}
+                                                        size="sm"
+                                                        className="w-full justify-between font-mono text-xs"
+                                                        onClick={() => handleInsertTablePreview(table.name)}
+                                                    >
+                                                        <span className="inline-flex items-center gap-2 truncate">
+                                                            <Table2 className="size-3.5 shrink-0 text-muted-foreground" />
+                                                            <span className="truncate">{table.name}</span>
+                                                        </span>
+                                                        <span className="text-[10px] text-muted-foreground">
+                                                            {table.schema}
+                                                        </span>
+                                                    </Button>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+                                </div>
+
+                                {schema?.selectedTable && (
+                                    <div className="space-y-2 border-t pt-3">
+                                        <p className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                                            <Columns3 className="size-3.5" />
+                                            {schema.selectedTable.name} columns
+                                        </p>
+                                        <div className="max-h-44 space-y-1 overflow-y-auto pr-1">
+                                            {schema.selectedTable.columns.map((col) => (
+                                                <div
+                                                    key={col.name}
+                                                    className="flex items-center justify-between rounded px-2 py-1 text-xs hover:bg-muted/60"
+                                                >
+                                                    <span className="font-mono font-medium">{col.name}</span>
+                                                    <span className="font-mono text-[11px] text-muted-foreground">
+                                                        {col.type}
+                                                    </span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </>
+                        )}
+                    </CardContent>
+                </Card>
+            </div>
+
+            {runResult && !runResult.ok && runResult.error && (
+                <Alert variant="destructive">
+                    <AlertCircle className="size-4" />
+                    <AlertTitle>Query execution failed</AlertTitle>
+                    <AlertDescription className="font-mono text-xs">{runResult.error}</AlertDescription>
+                </Alert>
+            )}
+
+            {runResult && runResult.ok && (
+                <QueryResultsTable
+                    result={runResult}
+                    exportFilename={`${(form.data.name || 'query-results').toLowerCase().replaceAll(/\s+/g, '-')}.csv`}
+                />
+            )}
+        </div>
+    );
+}
